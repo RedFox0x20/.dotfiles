@@ -1,30 +1,24 @@
 {
-  description = "My Nix Config";
+  description = "NixOS and home-manager configuration for red's desktop";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    home-manager.url = "github:nix-community/home-manager/release-26.05";
-    home-manager.inputs.nixpkgs.follows = "nixpkgs";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    home-manager = {
+      url = "github:nix-community/home-manager/release-26.11";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, home-manager, ... }: 
-	let
-	nixlib = nixpkgs.lib;
-	hmlib = home-manager.lib;
-	system = "x86_64-linux";
-	pkgs = nixpkgs.legacyPackages.${system};
-  in {
-	nixosConfigurations = {
-		nixos = nixlib.nixosSystem {
-			inherit system;
-			modules = [ ./configuration.nix ];
-		};
-	};
-	homeConfigurations = {
-		red = hmlib.homeManagerConfiguration {
-			inherit pkgs;
-			modules = [ ./home.nix ];
-		};
-	};
-  };
+  outputs =
+    { nixpkgs, ... }@inputs:
+    {
+      # home-manager is part of the system configuration (see hosts/nixos), so
+      # one rebuild updates both.
+      nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit inputs; };
+        modules = [ ./hosts/nixos ];
+      };
+
+      formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixfmt-tree;
+    };
 }
