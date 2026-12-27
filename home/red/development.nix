@@ -25,6 +25,13 @@ in
         "chat.disableAIFeatures" = true;
         "chat.copilotCliCommand.enabled" = false;
 
+        # Only send Claude the files and selections that are @-mentioned
+        "claudeCode.attachOpenFile" = false;
+        "claudeCode.attachSelection" = false;
+
+        # Also turns off telemetry in the Claude Code extension
+        "telemetry.telemetryLevel" = "off";
+
         # Never run Cline, even if Settings Sync installs it
         "extensions.allowed" = {
           "*" = true;
