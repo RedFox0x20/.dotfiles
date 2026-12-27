@@ -114,4 +114,7 @@ in
     enable = true;
     style.name = "adwaita-dark";
   };
+  # KDE apps such as Dolphin take their colours from here, not from the Qt style
+  xdg.configFile."kdeglobals".source =
+    "${pkgs.kdePackages.breeze}/share/color-schemes/BreezeDark.colors";
 }
