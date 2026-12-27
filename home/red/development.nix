@@ -10,12 +10,28 @@ in
 {
   programs.vscode = {
     enable = true;
-    # More extensions can be installed from inside VS Code. Settings are not
-    # managed here because that would make them read-only in the editor.
-    profiles.default.extensions = with pkgs.vscode-extensions; [
-      anthropic.claude-code
-      rust-lang.rust-analyzer
-    ];
+    profiles.default = {
+      # More extensions can be installed from inside VS Code.
+      extensions = with pkgs.vscode-extensions; [
+        anthropic.claude-code
+        rust-lang.rust-analyzer
+      ];
+
+      # Merged into settings.json on every rebuild. The file stays editable, and
+      # settings that aren't listed here are left alone.
+      mutableUserSettings = true;
+      userSettings = {
+        # No built-in AI features; the Claude Code extension is used instead
+        "chat.disableAIFeatures" = true;
+        "chat.copilotCliCommand.enabled" = false;
+
+        # Never run Cline, even if Settings Sync installs it
+        "extensions.allowed" = {
+          "*" = true;
+          "saoudrizwan.claude-dev" = false;
+        };
+      };
+    };
   };
 
   home.packages = with pkgs; [
