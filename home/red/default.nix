@@ -5,6 +5,7 @@
     ./autostart.nix
     ./desktop.nix
     ./development.nix
+    ./gaming.nix
     ./keys.nix
     ./services.nix
   ];
