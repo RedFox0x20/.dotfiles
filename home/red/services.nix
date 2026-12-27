@@ -114,6 +114,7 @@ in
   services.mako = {
     enable = true;
     settings = {
+      anchor = "bottom-right";
       default-timeout = 6000;
       border-radius = 8;
       background-color = "#1e212a";

@@ -371,6 +371,17 @@ hl.window_rule({
     float = true,
 })
 
+-- Steam draws its own notifications as small windows instead of using mako
+hl.window_rule({
+    name  = "steam-notifications",
+    match = { class = "^steam$", title = "^notificationtoasts_.*" },
+
+    float            = true,
+    pin              = true, -- show on every workspace
+    no_initial_focus = true,
+    move             = "monitor_w-window_w-20 monitor_h-window_h-20",
+})
+
 -- Give each app in home/red/autostart.nix its own workspace at login.
 -- "silent" stops the view from jumping there. The rules only run for the first
 -- minute, so windows you open later appear on the workspace you are on.
