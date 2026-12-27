@@ -49,6 +49,7 @@ in
 
     fd
     jq
+    nodejs
     ripgrep
     unzip
   ];
