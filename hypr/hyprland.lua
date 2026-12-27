@@ -385,6 +385,16 @@ hl.window_rule({
     content = "game",
 })
 
+-- Path of Exile leaves fullscreen when it loses focus, and comes back as a small
+-- floating window. Open it fullscreen and ignore its own requests to change that.
+hl.window_rule({
+    name  = "path-of-exile-fullscreen",
+    match = { class = "^steam_app_(238960|2694490)$", title = "^Path of Exile.*" },
+
+    fullscreen     = true,
+    suppress_event = "fullscreen",
+})
+
 -- Steam draws its own notifications as small windows instead of using mako.
 -- A "move" rule has no effect: Steam positions them itself after they open. If
 -- they miss the corner, turn off monitor scaling in Steam's Interface settings.
