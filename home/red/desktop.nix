@@ -78,6 +78,7 @@ in
   home.packages = with pkgs; [
     brightnessctl
     hyprlauncher
+    kdePackages.breeze-icons
     kdePackages.dolphin
     playerctl
     wl-clipboard
@@ -110,11 +111,16 @@ in
       package = pkgs.gnome-themes-extra;
     };
   };
+  # KDE apps such as Dolphin turn light without the KDE platform theme. It takes
+  # its colours from kdeglobals.
   qt = {
     enable = true;
-    style.name = "adwaita-dark";
+    platformTheme = {
+      name = "kde";
+      package = pkgs.kdePackages.plasma-integration;
+    };
+    style.name = "breeze";
   };
-  # KDE apps such as Dolphin take their colours from here, not from the Qt style
   xdg.configFile."kdeglobals".source =
     "${pkgs.kdePackages.breeze}/share/color-schemes/BreezeDark.colors";
 }
