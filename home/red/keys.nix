@@ -14,7 +14,7 @@ let
   identity = {
     name = "RedFox0x20";
     email = "redfox0x20@gmail.com";
-    sshKey = "${config.home.homeDirectory}/.ssh/id_ed25519";
+    sshKey = "${config.home.homeDirectory}/.ssh/id_github";
     sshKeyType = "ed25519";
     gpgKey = "CDA9E1ED9F4AA619";
   };
