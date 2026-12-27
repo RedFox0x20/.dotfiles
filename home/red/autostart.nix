@@ -1,5 +1,6 @@
 # Apps opened once at login. Add or remove a line, then run `nr`.
 # Leave the "open at startup" settings inside the apps off.
+# The workspace each app opens on is set at the end of hypr/hyprland.lua.
 { lib, pkgs, ... }:
 
 let
