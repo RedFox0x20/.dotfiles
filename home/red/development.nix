@@ -29,6 +29,9 @@ in
         "claudeCode.attachOpenFile" = false;
         "claudeCode.attachSelection" = false;
 
+        # Keep the old design of the Claude Code extension
+        "claudeCode.newLook" = false;
+
         # Also turns off telemetry in the Claude Code extension
         "telemetry.telemetryLevel" = "off";
 
