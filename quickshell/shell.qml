@@ -155,7 +155,7 @@ ShellRoot {
       // Clock
       BarText {
         anchors.centerIn: parent
-        text: Qt.formatDateTime(clock.date, "ddd d MMM  HH:mm")
+        text: Qt.formatDateTime(clock.date, "ddd d MMM yy HH:mm")
       }
 
       Row {
