@@ -30,6 +30,7 @@
       efi.canTouchEfiVariables = true;
     };
     kernelPackages = pkgs.linuxPackages_latest;
+    kernelModules = [ "ntsync" ]; # faster Windows thread syncing in Proton
   };
 
   # Storage and memory. The /steam device is in hardware-configuration.nix;

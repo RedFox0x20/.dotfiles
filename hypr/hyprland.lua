@@ -135,6 +135,12 @@ hl.config({
         },
     },
 
+    render = {
+        -- Send fullscreen games straight to the screen, for lower latency. 2 means
+        -- games only; see the "games" window rule. Set to 0 if they flicker.
+        direct_scanout = 2,
+    },
+
     animations = {
         enabled = true,
     },
@@ -369,6 +375,14 @@ hl.window_rule({
 
     move  = "20 monitor_h-120",
     float = true,
+})
+
+-- Proton games don't say that they are games, which direct_scanout needs
+hl.window_rule({
+    name  = "games",
+    match = { class = "^steam_app_[0-9]+$" },
+
+    content = "game",
 })
 
 -- Steam draws its own notifications as small windows instead of using mako
