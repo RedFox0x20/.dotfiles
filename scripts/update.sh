@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Update all packages: refresh flake.lock, build, show what changes, then ask
+# before switching. If the build fails or you say no, flake.lock is put back.
+#
+# Usage: update.sh
+set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
+
+case "${1:-}" in
+  "") ;;
+  -h | --help) show_help && exit ;;
+  *) die "unknown argument '$1' (see --help)" ;;
+esac
+require_user
+warn_untracked
+
+tmp="$(mktemp -d)"
+cp -- "$repo/flake.lock" "$tmp/flake.lock"
+keep=no
+finish() {
+  if [[ "$keep" == no ]] && ! cmp -s "$tmp/flake.lock" "$repo/flake.lock"; then
+    cp -- "$tmp/flake.lock" "$repo/flake.lock"
+    echo "Restored the previous flake.lock. The system is unchanged."
+  fi
+  rm -rf -- "$tmp"
+}
+trap finish EXIT
+
+nix flake update --flake "$repo"
+if cmp -s "$tmp/flake.lock" "$repo/flake.lock"; then
+  echo "Already up to date."
+  exit
+fi
+
+cd "$tmp"
+nixos-rebuild build --flake "$flake"
+
+echo
+echo "Package changes:"
+nix store diff-closures /run/current-system ./result
+echo
+confirm "Switch to the new version?" || exit 0
+
+# From here the new lock file is what the system is built from
+keep=yes
+nixos-rebuild switch --flake "$flake" --sudo
+echo "Updated. Commit flake.lock to keep a record of this version."

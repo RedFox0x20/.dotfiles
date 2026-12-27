@@ -1,0 +1,117 @@
+# Hyprland, Quickshell, fonts and theme. The system side of Hyprland (package,
+# session, portals) is in hosts/nixos/default.nix.
+{
+  config,
+  dotfiles,
+  pkgs,
+  ...
+}:
+
+let
+  screenshot = pkgs.writeShellApplication {
+    name = "screenshot";
+    runtimeInputs = with pkgs; [
+      coreutils
+      grim
+      libnotify
+      slurp
+      wl-clipboard
+    ];
+    text = ''
+      # Usage: screenshot area|screen
+      dir="$HOME/Pictures/Screenshots"
+      mkdir -p "$dir"
+      file="$dir/$(date +%Y-%m-%d_%H-%M-%S).png"
+
+      if [[ "''${1:-area}" == area ]]; then
+        # Escape cancels the selection
+        region="$(slurp)" || exit 0
+        grim -g "$region" "$file"
+      else
+        grim "$file"
+      fi
+
+      wl-copy --type image/png < "$file"
+      notify-send --icon "$file" "Screenshot saved and copied" "$file"
+    '';
+  };
+
+  clipboard-menu = pkgs.writeShellApplication {
+    name = "clipboard-menu";
+    runtimeInputs = with pkgs; [
+      cliphist
+      hyprlauncher
+      wl-clipboard
+    ];
+    text = ''
+      choice="$(cliphist list | hyprlauncher --dmenu)"
+      if [[ -n "$choice" ]]; then
+        cliphist decode <<< "$choice" | wl-copy
+      fi
+    '';
+  };
+in
+{
+  wayland.windowManager.hyprland = {
+    enable = true;
+    configType = "lua";
+    # NixOS installs Hyprland and its portal, and UWSM runs the session.
+    # With UWSM, systemd.enable would end the session right after login.
+    package = null;
+    portalPackage = null;
+    systemd.enable = false;
+    # Loaded from the repository, so edits apply as soon as you save.
+    extraConfig = ''require("${dotfiles}/hypr/hyprland.lua")'';
+  };
+
+  # Gives the UWSM session the variables set by home-manager
+  xdg.configFile."uwsm/env".source =
+    "${config.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh";
+
+  # Also linked to the repository for live editing
+  programs.quickshell = {
+    enable = true;
+    systemd.enable = true;
+  };
+  xdg.configFile."quickshell".source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/quickshell";
+
+  home.packages = with pkgs; [
+    brightnessctl
+    hyprlauncher
+    kdePackages.dolphin
+    playerctl
+    wl-clipboard
+
+    clipboard-menu
+    screenshot
+
+    nerd-fonts.jetbrains-mono
+    noto-fonts
+    noto-fonts-cjk-sans
+    noto-fonts-color-emoji
+  ];
+
+  fonts.fontconfig = {
+    enable = true;
+    defaultFonts = {
+      monospace = [ "JetBrainsMono Nerd Font" ];
+      sansSerif = [ "Noto Sans" ];
+      serif = [ "Noto Serif" ];
+      emoji = [ "Noto Color Emoji" ];
+    };
+  };
+
+  # Dark theme
+  gtk = {
+    enable = true;
+    colorScheme = "dark";
+    theme = {
+      name = "Adwaita-dark";
+      package = pkgs.gnome-themes-extra;
+    };
+  };
+  qt = {
+    enable = true;
+    style.name = "adwaita-dark";
+  };
+}

@@ -1,0 +1,159 @@
+{
+  config,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
+
+{
+  imports = [
+    ./hardware-configuration.nix
+    ./keyboard.nix
+    ./nvidia.nix
+    ./security.nix
+    inputs.home-manager.nixosModules.home-manager
+  ];
+
+  # DO NOT CHANGE -- the NixOS version this machine was first installed with,
+  # not the version it runs now.
+  system.stateVersion = "26.05";
+
+  # Boot
+  boot = {
+    loader = {
+      systemd-boot = {
+        enable = true;
+        # Every entry keeps a kernel and initrd on /boot, which is small.
+        configurationLimit = 10;
+      };
+      efi.canTouchEfiVariables = true;
+    };
+    kernelPackages = pkgs.linuxPackages_latest;
+  };
+
+  # Storage and memory. The /steam device is in hardware-configuration.nix;
+  # nofail lets the machine boot without that drive.
+  fileSystems."/steam".options = [ "nofail" ];
+  zramSwap.enable = true;
+
+  # Nix
+  nix = {
+    settings.experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    gc = {
+      automatic = true;
+      dates = "weekly";
+      options = "--delete-older-than 14d";
+    };
+  };
+  nixpkgs.config.allowUnfree = true;
+
+  # Networking (firewall and DNS are in security.nix)
+  networking = {
+    hostName = "nixos";
+    networkmanager.enable = true;
+    # Enabled by NetworkManager by default. It probes new serial devices and can
+    # hold the port; only mobile broadband modems need it.
+    modemmanager.enable = false;
+  };
+
+  # Sign in once with `tailscale up`; the login is kept in /var/lib/tailscale.
+  services.tailscale = {
+    enable = true;
+    openFirewall = true;
+    useRoutingFeatures = "client";
+    extraSetFlags = [ "--operator=red" ];
+  };
+
+  # Locale and keyboard layout
+  time.timeZone = "Europe/London";
+  i18n.defaultLocale = "en_GB.UTF-8";
+  services.xserver.xkb.layout = "gb";
+  console.keyMap = "uk";
+
+  # Printing, including network printers
+  services.printing.enable = true;
+  services.avahi = {
+    enable = true;
+    nssmdns4 = true;
+    openFirewall = true;
+  };
+
+  # Sound
+  services.pulseaudio.enable = false;
+  security.rtkit.enable = true;
+  services.pipewire = {
+    enable = true;
+    alsa.enable = true;
+    alsa.support32Bit = true;
+    pulse.enable = true;
+  };
+
+  # Devices
+  hardware.bluetooth.enable = true;
+  services.blueman.enable = true;
+  services.udisks2.enable = true;
+  services.fwupd.enable = true;
+
+  # Desktop session. UWSM starts graphical-session.target, which the user
+  # services in home/red depend on.
+  programs.hyprland = {
+    enable = true;
+    withUWSM = true;
+    xwayland.enable = true;
+  };
+  services.greetd = {
+    enable = true;
+    useTextGreeter = true;
+    settings.default_session = {
+      user = "greeter";
+      command = lib.concatStringsSep " " [
+        (lib.getExe pkgs.tuigreet)
+        "--time"
+        "--remember"
+        "--asterisks"
+        "--sessions ${config.services.displayManager.sessionData.desktops}/share/wayland-sessions"
+        "--cmd 'uwsm start -e -D Hyprland hyprland.desktop'"
+      ];
+    };
+  };
+
+  # System halves of programs that are configured in home/red
+  programs.dconf.enable = true; # GTK settings
+  security.pam.services.hyprlock = { }; # lets hyprlock check the password
+  services.dbus.packages = [ pkgs.gcr_3 ]; # pinentry-gnome3 dialog
+  services.gnome.gnome-keyring.enable = true;
+  services.gnome.gcr-ssh-agent.enable = false; # home/red/keys.nix runs ssh-agent
+  security.pam.services.greetd.enableGnomeKeyring = true;
+
+  # Games
+  programs.steam.enable = true;
+  programs.gamemode.enable = true;
+
+  # Users
+  users.users.red = {
+    isNormalUser = true;
+    description = "Red";
+    extraGroups = [
+      "audio"
+      "dialout" # serial devices
+      "gamemode"
+      "networkmanager"
+      "wheel"
+    ];
+  };
+
+  home-manager = {
+    useGlobalPkgs = true;
+    useUserPackages = true;
+    backupFileExtension = "backup";
+    extraSpecialArgs = { inherit inputs; };
+    users.red = import ../../home/red;
+  };
+
+  # User programs belong in home/red. vim stays here so root has an editor.
+  environment.systemPackages = [ pkgs.vim ];
+}
