@@ -149,7 +149,11 @@
   home-manager = {
     useGlobalPkgs = true;
     useUserPackages = true;
-    backupFileExtension = "backup";
+    # Existing files in the way are kept as <name>.backup-<time>. A fixed name
+    # would stop activation when an older backup already exists.
+    backupCommand = pkgs.writeShellScript "backup-file" ''
+      exec ${pkgs.coreutils}/bin/mv -vT -- "$1" "$1.backup-$(${pkgs.coreutils}/bin/date +%Y%m%d-%H%M%S)"
+    '';
     extraSpecialArgs = { inherit inputs; };
     users.red = import ../../home/red;
   };
