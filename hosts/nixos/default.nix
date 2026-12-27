@@ -129,6 +129,10 @@
   services.gnome.gcr-ssh-agent.enable = false; # home/red/keys.nix runs ssh-agent
   security.pam.services.greetd.enableGnomeKeyring = true;
 
+  # Lets programs built for other Linux distributions run. VS Code extensions
+  # that update themselves, such as Claude Code, download such programs.
+  programs.nix-ld.enable = true;
+
   # Games
   programs.steam.enable = true;
   programs.gamemode.enable = true;
