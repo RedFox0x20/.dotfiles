@@ -2,6 +2,10 @@
 //
 // Show or hide it with Super+B (hypr/hyprland.lua), or from a terminal:
 //   qs ipc call bar toggle|open|close
+//
+// Tray menus need QApplication. Changing this line needs a restart of the bar:
+//   systemctl --user restart quickshell
+//@ pragma UseQApplication
 pragma ComponentBehavior: Bound
 
 import Quickshell
@@ -45,6 +49,45 @@ ShellRoot {
   // Volume is only available for tracked devices
   PwObjectTracker {
     objects: [root.sink]
+  }
+
+  // Tray apps that can't open their own window when clicked, by tray ID:
+  //   title: only this window counts as the app's main window
+  //   open:  command that opens the window
+  //   menu:  the app has no window, so show its menu
+  readonly property var trayApps: ({
+    steam: { title: "Steam", open: ["steam", "steam://open/main"] },
+    udiskie: { menu: true }
+  })
+
+  // Keeps the window list loaded. It starts empty, so without this the first
+  // click would find no windows.
+  readonly property var windows: Hyprland.toplevels
+
+  // The open window of a tray app, or null. Tray IDs and window classes are
+  // similar but not equal: discord_status_icon_1 and discord, or blueman and
+  // blueman-manager.
+  function trayWindow(item: SystemTrayItem): HyprlandToplevel {
+    const id = item.id.toLowerCase();
+    const title = root.trayApps[id]?.title;
+
+    return root.windows.values.find(window => {
+      const app = (window.wayland?.appId ?? "").toLowerCase();
+      if (!id || !app || (title && window.title !== title)) return false;
+      return app === id || id.startsWith(`${app}_`) || app.startsWith(`${id}-`);
+    }) ?? null;
+  }
+
+  // Go to the app's window, or have the app open it
+  function openTrayApp(item: SystemTrayItem): void {
+    const window = root.trayWindow(item);
+    const command = root.trayApps[item.id.toLowerCase()]?.open;
+
+    // Not window.wayland.activate(), which Hyprland ignores unless
+    // misc.focus_on_activate is on
+    if (window) Hyprland.dispatch(`hl.dsp.focus({ window = "address:0x${window.address}" })`);
+    else if (command) Quickshell.execDetached(command);
+    else item.activate();
   }
 
   component BarText: Text {
@@ -142,7 +185,7 @@ ShellRoot {
           }
         }
 
-        // Tray: left click opens the app, right click opens its menu
+        // Tray: left click goes to the app, right click opens its menu
         Repeater {
           model: SystemTray.items
 
@@ -150,6 +193,7 @@ ShellRoot {
             id: trayItem
 
             required property SystemTrayItem modelData
+            readonly property bool onlyMenu: modelData.onlyMenu || !!root.trayApps[modelData.id.toLowerCase()]?.menu
 
             anchors.verticalCenter: parent?.verticalCenter
             implicitSize: 18
@@ -167,10 +211,10 @@ ShellRoot {
               anchors.fill: parent
               acceptedButtons: Qt.LeftButton | Qt.RightButton
               onClicked: event => {
-                if (event.button === Qt.RightButton || trayItem.modelData.onlyMenu) {
+                if (event.button === Qt.RightButton || trayItem.onlyMenu) {
                   if (trayItem.modelData.hasMenu) menu.open();
                 } else {
-                  trayItem.modelData.activate();
+                  root.openTrayApp(trayItem.modelData);
                 }
               }
             }
