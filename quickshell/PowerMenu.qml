@@ -26,7 +26,7 @@ Rectangle {
     // hypridle locks the screen before sleep
     { label: "Sleep", icon: "\u{f0904}", command: ["systemctl", "suspend"] },
     { label: "Reboot", icon: "\u{f0709}", command: ["systemctl", "reboot"] },
-    { label: "Shut down", icon: "\u{f0425}", command: ["systemctl", "poweroff"] }
+    { label: "Shutdown", icon: "\u{f0425}", command: ["systemctl", "poweroff"] }
   ]
 
   function move(step: int): void {
