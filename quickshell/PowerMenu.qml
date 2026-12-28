@@ -22,7 +22,7 @@ Rectangle {
 
   // Icons are from the Material Design set in Nerd Fonts
   readonly property var actions: [
-    { label: "Lock", icon: "\u{f033e}", command: ["lock-session"] },
+    { label: "Lock", icon: "\u{f033e}", command: ["loginctl", "lock-session"] },
     // hypridle locks the screen before sleep
     { label: "Sleep", icon: "\u{f0904}", command: ["systemctl", "suspend"] },
     { label: "Reboot", icon: "\u{f0709}", command: ["systemctl", "reboot"] },

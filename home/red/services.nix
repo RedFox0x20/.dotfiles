@@ -9,7 +9,8 @@
 }:
 
 let
-  # The only way the screen gets locked: Super+L, idle and suspend all use it.
+  # What hypridle runs when the session is locked. Don't run it directly: lock
+  # with "loginctl lock-session", as Super+L, the power menu, idle and sleep do.
   lock-session = pkgs.writeShellApplication {
     name = "lock-session";
     runtimeInputs = with pkgs; [
@@ -55,8 +56,6 @@ let
   screen = action: "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"${action}\" })'";
 in
 {
-  home.packages = [ lock-session ];
-
   # Screen lock. The password check needs security.pam.services.hyprlock on the
   # system side (hosts/nixos).
   programs.hyprlock = {
