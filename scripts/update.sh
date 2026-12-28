@@ -26,6 +26,21 @@ finish() {
 }
 trap finish EXIT
 
+# Whether the build matches the running system, apart from the recorded commit
+# (system.configurationRevision), which changes with every commit
+up_to_date() {
+  local revision same
+  [[ ./result -ef /run/current-system ]] && return
+  revision="$(/run/current-system/sw/bin/nixos-version --configuration-revision 2> /dev/null)" || return
+  [[ "$revision" =~ ^[0-9a-f]+(-dirty)?$ ]] || return
+  # The path this configuration would have if built from the running commit
+  same="$(nix eval --raw "$repo#nixosConfigurations.nixos" --apply "nixos:
+    (nixos.extendModules {
+      modules = [ { system.configurationRevision = nixos.pkgs.lib.mkForce \"$revision\"; } ];
+    }).config.system.build.toplevel.outPath")" || return
+  [[ "$same" == "$(readlink -f /run/current-system)" ]]
+}
+
 nix flake update --flake "$repo"
 
 cd "$tmp"
@@ -33,7 +48,7 @@ nixos-rebuild build --flake "$flake"
 
 # Compare with the running system, not the lock file: an earlier update may have
 # changed flake.lock without being activated
-if [[ ./result -ef /run/current-system ]]; then
+if up_to_date; then
   keep=yes
   echo "Already up to date."
   exit

@@ -45,7 +45,8 @@ let
       updated="$(jq '.nodes.nixpkgs.locked.lastModified' "$lock")"
       days=$((($(date +%s) - updated) / 86400))
       if ((days > 14)); then
-        notify-send "System updates" "Packages are $days days old. Run: update"
+        # Stays until dismissed, as this often runs at midnight
+        notify-send --expire-time=0 "System updates" "Packages are $days days old. Run: update"
       fi
     '';
   };

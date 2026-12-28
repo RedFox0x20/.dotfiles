@@ -27,7 +27,13 @@
   # Encrypt DNS when the server supports it
   services.resolved = {
     enable = true;
-    settings.Resolve.DNSOverTLS = "opportunistic";
+    settings.Resolve = {
+      DNSOverTLS = "opportunistic";
+      # Avahi looks up .local names (default.nix). LLMNR is off because any device
+      # on the network can fake its answers.
+      MulticastDNS = false;
+      LLMNR = false;
+    };
   };
 
   # From https://api.github.com/meta

@@ -56,6 +56,9 @@
   '';
   nixpkgs.config.allowUnfree = true;
 
+  # The commit each generation was built from, shown by scripts/rollback.sh
+  system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
+
   # Networking (firewall and DNS are in security.nix)
   networking = {
     hostName = "nixos";
