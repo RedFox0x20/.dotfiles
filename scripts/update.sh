@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Update all packages: refresh flake.lock, build, show what changes, then ask
 # before switching. If the build fails or you say no, flake.lock is put back.
+# Otherwise the Rust toolchains are updated too, if rustup is installed.
 #
 # Usage: update.sh
 set -euo pipefail
@@ -50,7 +51,8 @@ nixos-rebuild build --flake "$flake"
 # changed flake.lock without being activated
 if up_to_date; then
   keep=yes
-  echo "Already up to date."
+  echo "The system is already up to date."
+  update_rust
   exit
 fi
 
@@ -63,4 +65,6 @@ confirm "Switch to the new version?" || exit 0
 # From here the new lock file is what the system is built from
 keep=yes
 nixos-rebuild switch --flake "$flake" --sudo
+update_rust
+echo
 echo "Updated. Commit flake.lock to keep a record of this version."

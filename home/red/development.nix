@@ -93,7 +93,8 @@ in
   home.sessionPath = [ "$HOME/.cargo/bin" ];
 
   # rustup comes without a compiler. This installs stable Rust if there is no
-  # toolchain yet, and adds the sources rust-analyzer needs to the default one. Update Rust with `rustup update`.
+  # toolchain yet, and adds the sources rust-analyzer needs to the default one.
+  # scripts/update.sh updates the toolchains; `rustup update` does only that.
   systemd.user.services.rust-setup = {
     Unit = {
       Description = "Set up the Rust toolchain";

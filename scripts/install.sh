@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # First-time setup on a machine that already runs NixOS. Checks the hardware
 # configuration, builds everything, and activates it for the next boot.
+# Also updates the Rust toolchains, if rustup is already installed.
 # Never partitions or formats disks.
 #
 # Usage: install.sh
@@ -62,7 +63,11 @@ fi
 warn_untracked
 nixos-rebuild boot --flake "$flake" --sudo
 
-# 3. The old standalone home-manager would shadow the programs in the new setup.
+# 3. Rust toolchains from an earlier setup. On a new machine, the rust-setup
+# service installs the latest version after the reboot.
+update_rust
+
+# 4. The old standalone home-manager would shadow the programs in the new setup.
 # Done last, because this session uses it until you reboot.
 if nix profile list 2> /dev/null | grep -q home-manager-path; then
   echo

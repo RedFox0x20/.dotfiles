@@ -26,6 +26,19 @@ show_help() {
   sed -n '2,/^[^#]/{s/^# \{0,1\}//p;}' "$0"
 }
 
+# Updates the Rust toolchains, which rustup keeps outside the Nix store. Does
+# nothing without rustup or before a toolchain is set; the rust-setup service
+# installs the first one. A failure is only a warning: the system is fine.
+update_rust() {
+  command -v rustup > /dev/null || return 0
+  rustup default &> /dev/null || return 0
+  echo
+  echo "Updating Rust"
+  # rustup itself comes from Nix
+  rustup update --no-self-update ||
+    echo "Warning: Rust was not updated. Try again with: rustup update" >&2
+}
+
 # Flakes ignore files git doesn't know about, which is easy to miss
 warn_untracked() {
   local files
