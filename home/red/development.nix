@@ -63,6 +63,7 @@ in
     fd
     jq
     nodejs
+    python3
     ripgrep
     unzip
   ];
