@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
   rust-setup = pkgs.writeShellApplication {
@@ -9,6 +9,13 @@ let
     ];
     text = builtins.readFile ../../scripts/rust-setup.sh;
   };
+
+  rust-analyzer-direnv = pkgs.writeShellApplication {
+    name = "rust-analyzer-direnv";
+    runtimeInputs = [ pkgs.direnv ];
+    runtimeEnv.FALLBACK_SERVER = lib.getExe pkgs.rust-analyzer;
+    text = builtins.readFile ../../scripts/rust-analyzer.sh;
+  };
 in
 {
   programs.vscode = {
@@ -17,6 +24,7 @@ in
       # More extensions can be installed from inside VS Code.
       extensions = with pkgs.vscode-extensions; [
         anthropic.claude-code
+        mkhl.direnv # project environments for terminals, tasks and tests
         rust-lang.rust-analyzer
       ];
 
@@ -37,6 +45,9 @@ in
 
         # Also turns off telemetry in the Claude Code extension
         "telemetry.telemetryLevel" = "off";
+
+        # Use the Rust toolchain and libraries of the project's flake
+        "rust-analyzer.server.path" = lib.getExe rust-analyzer-direnv;
 
         # Never run Cline, even if Settings Sync installs it
         "extensions.allowed" = {
