@@ -179,7 +179,10 @@ ShellRoot {
             anchors.fill: parent
             onClicked: volume.audio.muted = !volume.audio.muted
             onWheel: event => {
-              const step = event.angleDelta.y > 0 ? 0.05 : -0.05;
+              // 0 when scrolling sideways. One notch of a normal wheel is 120;
+              // touchpads and high-resolution wheels send smaller amounts.
+              if (event.angleDelta.y === 0) return;
+              const step = 0.05 * event.angleDelta.y / 120;
               volume.audio.volume = Math.max(0, Math.min(1, volume.audio.volume + step));
             }
           }

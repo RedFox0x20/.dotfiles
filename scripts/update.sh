@@ -27,13 +27,17 @@ finish() {
 trap finish EXIT
 
 nix flake update --flake "$repo"
-if cmp -s "$tmp/flake.lock" "$repo/flake.lock"; then
-  echo "Already up to date."
-  exit
-fi
 
 cd "$tmp"
 nixos-rebuild build --flake "$flake"
+
+# Compare with the running system, not the lock file: an earlier update may have
+# changed flake.lock without being activated
+if [[ ./result -ef /run/current-system ]]; then
+  keep=yes
+  echo "Already up to date."
+  exit
+fi
 
 echo
 echo "Package changes:"

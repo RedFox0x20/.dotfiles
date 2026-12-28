@@ -96,6 +96,9 @@ in
         lock_cmd = lib.getExe lock-session;
         before_sleep_cmd = "${lib.getExe' pkgs.systemd "loginctl"} lock-session";
         after_sleep_cmd = screen "on";
+        # Sleep waits until the screen is locked. The default only does that when
+        # it finds "hyprlock" in lock_cmd.
+        inhibit_sleep = 3;
       };
       listener = [
         {

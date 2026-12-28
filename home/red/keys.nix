@@ -67,6 +67,10 @@ in
       };
     };
   };
+  # Ask for the SSH password in a dialog when there is no terminal, such as in
+  # VS Code and Claude Code. This dialog can't save passwords, so locking still
+  # forgets them. GPG has its own dialog, below.
+  home.sessionVariables.SSH_ASKPASS = lib.getExe pkgs.lxqt.lxqt-openssh-askpass;
   services.ssh-agent = {
     enable = true;
     defaultMaximumIdentityLifetime = unlockedSeconds;
@@ -80,8 +84,12 @@ in
     pinentry.package = pkgs.pinentry-gnome3;
     defaultCacheTtl = unlockedSeconds;
     maxCacheTtl = unlockedSeconds;
-    # Refuse empty and very short passwords for new or changed keys
-    extraConfig = "enforce-passphrase-constraints";
+    # Refuse empty and very short passwords for new or changed keys, and don't
+    # offer to save passwords in the keyring, where they would never be forgotten
+    extraConfig = ''
+      enforce-passphrase-constraints
+      no-allow-external-cache
+    '';
   };
 
   programs.bash.initExtra = ''

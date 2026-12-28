@@ -66,6 +66,12 @@ setup_ssh() {
     return
   fi
 
+  if [[ -e "$SETUP_SSH_KEY.pub" ]]; then
+    echo "SSH: $SETUP_SSH_KEY.pub exists, but its private key doesn't." >&2
+    echo "Restore the private key, or move the .pub file away to create a new key." >&2
+    exit 1
+  fi
+
   require_terminal
   # Created elsewhere and moved into place only once it has a password
   tmp="$(mktemp -d "$dir/.setup-keys.XXXXXX")"
@@ -142,6 +148,15 @@ setup_gpg() {
 setup_ssh
 setup_gpg
 
+# Read from the private key, because the .pub file could belong to another key
+echo "Reading the public SSH key; enter the SSH key's password."
+ssh_public="$(ssh-keygen -y -f "$SETUP_SSH_KEY")"
+if [[ -f "$SETUP_SSH_KEY.pub" ]] &&
+  [[ "$(awk '{ print $1, $2; exit }' "$SETUP_SSH_KEY.pub")" != "$(awk '{ print $1, $2; exit }' <<< "$ssh_public")" ]]; then
+  echo "Warning: $SETUP_SSH_KEY.pub belongs to another key, which can make SSH logins fail." >&2
+  echo "Move it away, then run: ssh-keygen -y -f $SETUP_SSH_KEY > $SETUP_SSH_KEY.pub" >&2
+fi
+
 echo "Testing the signing key; GPG may ask for its password."
 echo test | gpg --local-user "$SETUP_GPG_KEY" --detach-sign > /dev/null
 
@@ -149,11 +164,7 @@ echo
 echo "All set. Add these to GitHub if they aren't there yet (https://github.com/settings/keys)."
 echo
 echo "SSH key:"
-if [[ -f "$SETUP_SSH_KEY.pub" ]]; then
-  cat -- "$SETUP_SSH_KEY.pub"
-else
-  ssh-keygen -y -f "$SETUP_SSH_KEY"
-fi
+echo "$ssh_public"
 echo
 echo "GPG key:"
 gpg --armor --export "$SETUP_GPG_KEY"

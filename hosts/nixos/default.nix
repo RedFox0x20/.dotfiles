@@ -50,6 +50,10 @@
       options = "--delete-older-than 14d";
     };
   };
+  # Remove the deleted generations from the boot menu; they no longer boot
+  systemd.services.nix-gc.postStart = ''
+    /nix/var/nix/profiles/system/bin/switch-to-configuration boot
+  '';
   nixpkgs.config.allowUnfree = true;
 
   # Networking (firewall and DNS are in security.nix)

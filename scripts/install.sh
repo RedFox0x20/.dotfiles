@@ -14,6 +14,14 @@ case "${1:-}" in
 esac
 require_user
 
+# The configuration only has this account, and sets no password for it
+user=red
+[[ "$(id -un)" == "$user" ]] ||
+  die "run this as '$user', the account in hosts/nixos/default.nix (you are $(id -un))"
+read -r _ password_status _ < <(passwd -S) || true
+[[ "${password_status:-}" == P ]] ||
+  die "'$user' has no usable password, so you couldn't log in after the reboot. Set one with: passwd"
+
 [[ -e /etc/NIXOS ]] || die "this machine doesn't run NixOS"
 command -v git > /dev/null || die "git is needed first: nix-shell -p git"
 [[ "$repo" -ef "$HOME/.dotfiles" ]] ||

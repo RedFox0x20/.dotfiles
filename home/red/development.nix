@@ -3,7 +3,10 @@
 let
   rust-setup = pkgs.writeShellApplication {
     name = "rust-setup";
-    runtimeInputs = [ pkgs.rustup ];
+    runtimeInputs = [
+      pkgs.gnugrep
+      pkgs.rustup
+    ];
     text = builtins.readFile ../../scripts/rust-setup.sh;
   };
 in
@@ -65,11 +68,11 @@ in
   ];
   home.sessionPath = [ "$HOME/.cargo/bin" ];
 
-  # rustup comes without a compiler. This installs stable Rust once, and leaves
-  # any toolchain you have chosen alone. Update Rust with `rustup update`.
+  # rustup comes without a compiler. This installs stable Rust if there is no
+  # toolchain yet, and adds the sources rust-analyzer needs to the default one. Update Rust with `rustup update`.
   systemd.user.services.rust-setup = {
     Unit = {
-      Description = "Install the stable Rust toolchain if there is none";
+      Description = "Set up the Rust toolchain";
       StartLimitIntervalSec = 0;
     };
     Service = {
