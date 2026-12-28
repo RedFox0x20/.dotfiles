@@ -14,10 +14,47 @@ let
   identity = {
     name = "RedFox0x20";
     email = "redfox0x20@gmail.com";
-    sshKey = "${config.home.homeDirectory}/.ssh/id_github";
-    sshKeyType = "ed25519";
-    gpgKey = "CDA9E1ED9F4AA619";
   };
+
+  # SSH keys, by file name in ~/.ssh, with the hosts that use them. Each host
+  # takes any ssh_config options. For a second account on the same server, make
+  # up a host name and set the real one:
+  #
+  #   id_github_work = {
+  #     type = "ed25519";
+  #     hosts.github-work = {
+  #       HostName = "github.com";
+  #       User = "git";
+  #     };
+  #   };
+  #
+  # and clone with: git clone github-work:owner/repo
+  sshKeys = {
+    id_github = {
+      type = "ed25519";
+      hosts."github.com".User = "git";
+    };
+  };
+
+  # GPG keys, by ID. The first one signs git commits.
+  gpgKeys = [
+    "CDA9E1ED9F4AA619"
+  ];
+
+  sshKeyPath = name: "${config.home.homeDirectory}/.ssh/${name}";
+
+  sshHosts = lib.mapAttrsToList (
+    name: key:
+    lib.mapAttrs (
+      _: options:
+      options
+      // {
+        IdentityFile = sshKeyPath name;
+        IdentitiesOnly = true;
+      }
+    ) key.hosts
+  ) sshKeys;
+  sshHostNames = lib.concatMap lib.attrNames sshHosts;
 
   # Unlocked keys are forgotten after this long, and whenever the screen locks
   # (see services.nix).
@@ -34,9 +71,9 @@ let
     ];
     runtimeEnv = {
       SETUP_EMAIL = identity.email;
-      SETUP_SSH_KEY = identity.sshKey;
-      SETUP_SSH_KEY_TYPE = identity.sshKeyType;
-      SETUP_GPG_KEY = identity.gpgKey;
+      # Bash arrays: path to type, and a list of IDs
+      SETUP_SSH_KEYS = lib.mapAttrs' (name: key: lib.nameValuePair (sshKeyPath name) key.type) sshKeys;
+      SETUP_GPG_KEYS = gpgKeys;
     };
     text = lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile ../../scripts/setup-keys.sh);
   };
@@ -64,14 +101,21 @@ let
   };
 in
 {
+  assertions = [
+    {
+      assertion = lib.allUnique sshHostNames;
+      message = "keys.nix: a host is listed under more than one SSH key.";
+    }
+  ];
+
   home.packages = [ setup-keys ];
 
   programs.git = {
     enable = true;
-    settings.user = { inherit (identity) name email; };
+    settings.user = identity;
     signing = {
       format = "openpgp";
-      key = identity.gpgKey;
+      key = lib.head gpgKeys;
       signByDefault = true;
     };
   };
@@ -80,14 +124,7 @@ in
   programs.ssh = {
     enable = true;
     enableDefaultConfig = false;
-    settings = {
-      "*".AddKeysToAgent = "yes";
-      "github.com" = {
-        User = "git";
-        IdentityFile = identity.sshKey;
-        IdentitiesOnly = true;
-      };
-    };
+    settings = lib.mergeAttrsList (sshHosts ++ [ { "*".AddKeysToAgent = "yes"; } ]);
   };
   # ssh asks in the terminal if there is one. Otherwise, such as in VS Code and
   # Claude Code, it uses the same dialog as GPG.
@@ -114,9 +151,13 @@ in
   };
 
   programs.bash.initExtra = ''
-    if [[ ! -f "${identity.sshKey}" ]] ||
-      ! gpg --batch --list-secret-keys ${identity.gpgKey} &> /dev/null; then
-      echo "Git keys are not set up yet. Run: setup-keys"
+    if ! { ${
+      lib.concatStringsSep " && " (
+        map (name: "[[ -f ${lib.escapeShellArg (sshKeyPath name)} ]]") (lib.attrNames sshKeys)
+        ++ map (id: "gpg --batch --list-secret-keys ${id} &> /dev/null") gpgKeys
+      )
+    }; }; then
+      echo "Some SSH or GPG keys are not set up yet. Run: setup-keys"
     fi
   '';
 }
