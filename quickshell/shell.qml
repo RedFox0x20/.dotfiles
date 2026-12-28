@@ -1,7 +1,9 @@
-// A simple top bar: workspaces, clock, volume and tray.
+// A simple top bar: workspaces, clock, volume and tray. Also the power menu.
 //
 // Show or hide it with Super+B (hypr/hyprland.lua), or from a terminal:
 //   qs ipc call bar toggle|open|close
+// The power menu is on Super+Escape:
+//   qs ipc call powermenu toggle|open|close
 //
 // Tray menus need QApplication. Changing this line needs a restart of the bar:
 //   systemctl --user restart quickshell
@@ -13,6 +15,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
+import Quickshell.Wayland
 import Quickshell.Widgets
 import QtQuick
 
@@ -37,6 +40,59 @@ ShellRoot {
     // Not "show", which qs takes as its own subcommand
     function open(): void { root.barVisible = true; }
     function close(): void { root.barVisible = false; }
+  }
+
+  property bool powerMenuOpen: false
+  // Set on opening, so the menu stays put when the focus moves
+  property ShellScreen powerMenuScreen: null
+
+  IpcHandler {
+    target: "powermenu"
+
+    function toggle(): void {
+      if (root.powerMenuOpen) close();
+      else open();
+    }
+    function open(): void {
+      const name = Hyprland.focusedMonitor?.name;
+      root.powerMenuScreen = Quickshell.screens.find(screen => screen.name === name) ?? Quickshell.screens[0];
+      root.powerMenuOpen = true;
+    }
+    function close(): void { root.powerMenuOpen = false; }
+  }
+
+  LazyLoader {
+    active: root.powerMenuOpen
+
+    PanelWindow {
+      screen: root.powerMenuScreen
+      color: "transparent"
+      exclusionMode: ExclusionMode.Ignore // cover the bar too
+      WlrLayershell.namespace: "power-menu"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+      anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+      }
+
+      PowerMenu {
+        anchors.fill: parent
+        fontFamily: root.fontFamily
+        background: root.background
+        foreground: root.foreground
+        muted: root.muted
+        accent: root.accent
+        onClosed: root.powerMenuOpen = false
+        onChosen: command => {
+          Quickshell.execDetached(command);
+          root.powerMenuOpen = false;
+        }
+      }
+    }
   }
 
   SystemClock {
