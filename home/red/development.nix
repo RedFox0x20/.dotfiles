@@ -20,6 +20,18 @@ in
 {
   programs.vscode = {
     enable = true;
+
+    # Startup options (~/.vscode/argv.json), read-only outside this repository
+    argvSettings = {
+      # VS Code doesn't recognise Hyprland as a desktop with a keyring, so name
+      # the one enabled in hosts/nixos
+      password-store = "gnome-libsecret";
+
+      # Matches telemetry.telemetryLevel below. Without it, VS Code tries to add
+      # it to the read-only file at every start.
+      enable-crash-reporter = false;
+    };
+
     profiles.default = {
       # More extensions can be installed from inside VS Code.
       extensions = with pkgs.vscode-extensions; [
