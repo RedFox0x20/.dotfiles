@@ -40,6 +40,17 @@ let
     };
     text = lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile ../../scripts/setup-keys.sh);
   };
+
+  ssh-askpass = pkgs.writeShellApplication {
+    name = "ssh-askpass";
+    runtimeInputs = with pkgs; [
+      gnugrep
+      gnused
+      libnotify
+    ];
+    runtimeEnv.PINENTRY = lib.getExe config.services.gpg-agent.pinentry.package;
+    text = builtins.readFile ../../scripts/ssh-askpass.sh;
+  };
 in
 {
   home.packages = [ setup-keys ];
@@ -67,10 +78,9 @@ in
       };
     };
   };
-  # Ask for the SSH password in a dialog when there is no terminal, such as in
-  # VS Code and Claude Code. This dialog can't save passwords, so locking still
-  # forgets them. GPG has its own dialog, below.
-  home.sessionVariables.SSH_ASKPASS = lib.getExe pkgs.lxqt.lxqt-openssh-askpass;
+  # Ask for the SSH password in GPG's dialog when there is no terminal, such as
+  # in VS Code and Claude Code
+  home.sessionVariables.SSH_ASKPASS = lib.getExe ssh-askpass;
   services.ssh-agent = {
     enable = true;
     defaultMaximumIdentityLifetime = unlockedSeconds;
