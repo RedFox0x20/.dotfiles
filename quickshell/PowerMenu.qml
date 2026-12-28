@@ -1,4 +1,4 @@
-// The power menu: Lock, Sleep, Reboot and Shut down. shell.qml puts it in a
+// The power menu: Lock, Sleep, Logout, Reboot and Shutdown. shell.qml puts it in a
 // window; preview.qml renders it to an image.
 //
 // Arrow keys or Tab to choose, Enter to run, Escape or a click outside to close.
@@ -25,6 +25,7 @@ Rectangle {
     { label: "Lock", icon: "\u{f033e}", command: ["loginctl", "lock-session"] },
     // hypridle locks the screen before sleep
     { label: "Sleep", icon: "\u{f0904}", command: ["systemctl", "suspend"] },
+    { label: "Logout", icon: "\u{f0343}", command: ["uwsm", "stop"] },
     { label: "Reboot", icon: "\u{f0709}", command: ["systemctl", "reboot"] },
     { label: "Shutdown", icon: "\u{f0425}", command: ["systemctl", "poweroff"] }
   ]

@@ -3,7 +3,7 @@
 # window or touching the running bar.
 #
 # Usage: preview-power-menu.sh OUTPUT.png [SELECTED]
-# SELECTED is the highlighted button, 0 to 3.
+# SELECTED is the highlighted button, 0 to 4.
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 
