@@ -1,10 +1,17 @@
 # shellcheck shell=bash
-# Shows questions from ssh in the same dialog GPG uses. ssh runs this when there
-# is no terminal, with the question as argument, and reads the answer from the
-# output. Packaged in home/red/keys.nix, which sets PINENTRY.
+# Asks questions from ssh in the same way as GPG (pinentry.sh). ssh runs this when
+# there is no terminal, and git runs it for HTTPS logins even if there is one.
+# The question is the argument, and the answer goes to the output. Packaged in
+# home/red/keys.nix, which sets PINENTRY.
 #
 # pinentry is never told how to save a password, so it doesn't offer to.
 question="${1:-Password}"
+
+# Lets pinentry ask in the terminal when there is no desktop
+terminal=()
+if { : < /dev/tty; } 2> /dev/null; then
+  terminal=("OPTION ttyname=/dev/tty" "OPTION ttytype=${TERM:-dumb}")
+fi
 
 # Runs pinentry with the question and one more command, and prints its replies
 ask() {
@@ -12,7 +19,7 @@ ask() {
   text="${text//%/%25}"
   text="${text//$'\r'/}"
   text="${text//$'\n'/%0A}"
-  printf '%s\n' "SETTITLE SSH" "SETDESC $text" "$@" BYE | "$PINENTRY"
+  printf '%s\n' "${terminal[@]}" "SETTITLE SSH" "SETDESC $text" "$@" BYE | "$PINENTRY"
 }
 
 # pinentry reports a cancelled dialog as ERR
@@ -28,7 +35,7 @@ case "${SSH_ASKPASS_PROMPT:-}" in
     exit
     ;;
   none) # only information, such as "touch your security key"
-    notify-send "SSH" "$question"
+    notify-send "SSH" "$question" 2> /dev/null || echo "$question" >&2
     exit
     ;;
 esac

@@ -41,6 +41,17 @@ let
     text = lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile ../../scripts/setup-keys.sh);
   };
 
+  # A dialog on the desktop, otherwise a prompt in the terminal
+  pinentry = pkgs.writeShellApplication {
+    name = "pinentry";
+    runtimeEnv = {
+      PINENTRY_DIALOG = lib.getExe' pkgs.pinentry-gnome3 "pinentry-gnome3";
+      # Unlike pinentry-curses, works on unknown terminal types and any window size
+      PINENTRY_TERMINAL = lib.getExe' pkgs.pinentry-tty "pinentry-tty";
+    };
+    text = builtins.readFile ../../scripts/pinentry.sh;
+  };
+
   ssh-askpass = pkgs.writeShellApplication {
     name = "ssh-askpass";
     runtimeInputs = with pkgs; [
@@ -48,7 +59,7 @@ let
       gnused
       libnotify
     ];
-    runtimeEnv.PINENTRY = lib.getExe config.services.gpg-agent.pinentry.package;
+    runtimeEnv.PINENTRY = lib.getExe pinentry;
     text = builtins.readFile ../../scripts/ssh-askpass.sh;
   };
 in
@@ -78,8 +89,8 @@ in
       };
     };
   };
-  # Ask for the SSH password in GPG's dialog when there is no terminal, such as
-  # in VS Code and Claude Code
+  # ssh asks in the terminal if there is one. Otherwise, such as in VS Code and
+  # Claude Code, it uses the same dialog as GPG.
   home.sessionVariables.SSH_ASKPASS = lib.getExe ssh-askpass;
   services.ssh-agent = {
     enable = true;
@@ -91,7 +102,7 @@ in
   services.gpg-agent = {
     enable = true;
     enableSshSupport = false; # ssh-agent does this
-    pinentry.package = pkgs.pinentry-gnome3;
+    pinentry.package = pinentry;
     defaultCacheTtl = unlockedSeconds;
     maxCacheTtl = unlockedSeconds;
     # Refuse empty and very short passwords for new or changed keys, and don't
