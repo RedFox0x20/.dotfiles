@@ -48,6 +48,17 @@ for i = 1, 3 do
     hl.workspace_rule({ workspace = tostring(i), monitor = primaryMonitor, default = i == 1 })
 end
 
+-- X11 apps do have a primary monitor, and Steam puts its notifications on it.
+-- XWayland leaves it unset, and forgets it when the monitor is reconnected.
+local function setX11Primary()
+    hl.exec_cmd("xrandr --output " .. primaryMonitor .. " --primary")
+end
+hl.on("hyprland.start", setX11Primary)
+hl.on("monitor.added", function()
+    -- Give XWayland a moment to notice the monitor
+    hl.timer(setX11Primary, { timeout = 1000, type = "oneshot" })
+end)
+
 
 ---------------------
 ---- MY PROGRAMS ----
@@ -416,8 +427,9 @@ hl.window_rule({
 })
 
 -- Steam draws its own notifications as small windows instead of using mako.
--- A "move" rule has no effect: Steam positions them itself after they open. If
--- they miss the corner, turn off monitor scaling in Steam's Interface settings.
+-- A "move" rule has no effect: Steam positions them itself after they open, on
+-- the X11 primary monitor (set under MONITORS). If they miss the corner, turn
+-- off monitor scaling in Steam's Interface settings.
 hl.window_rule({
     name  = "steam-notifications",
     match = { class = "^steam$", title = "^notificationtoasts_.*" },

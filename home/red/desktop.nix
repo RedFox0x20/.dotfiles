@@ -82,6 +82,7 @@ in
     kdePackages.dolphin
     playerctl
     wl-clipboard
+    xrandr # sets the X11 primary monitor in hypr/hyprland.lua
 
     clipboard-menu
     screenshot
