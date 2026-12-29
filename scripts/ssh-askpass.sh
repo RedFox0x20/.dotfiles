@@ -1,6 +1,8 @@
 # shellcheck shell=bash
-# Asks questions from ssh in the same way as GPG (pinentry.sh). ssh runs this when
-# there is no terminal, and git runs it for HTTPS logins even if there is one.
+# Asks questions from ssh. The passphrase of a key is asked for in the window of
+# Key Manager if that is installed, and the rest in the same way as GPG
+# (pinentry.sh). ssh runs this whenever there is a desktop, and git runs it for
+# HTTPS logins.
 # The question is the argument, and the answer goes to the output. Packaged in
 # home/red/keys.nix, which sets PINENTRY.
 #
@@ -46,6 +48,41 @@ if [[ "$question" == *"(yes/no"* ]]; then
   echo yes
   exit
 fi
+
+# Asks for the passphrase of a key in the window of Key Manager. Fails if there is
+# no such window, and ends the script when the user has answered or cancelled.
+ask_key_manager() {
+  # The same conditions as for the dialog in pinentry.sh
+  [[ "${DISPLAY:-}" == :* && "${PINENTRY_USER_DATA:-}" != terminal ]] || return 1
+  command -v keymanager > /dev/null || return 1
+
+  local key="$1" errors passphrase
+  key="${key%: }"
+  key="${key#[\'\"]}"
+  key="${key%[\'\"]}"
+  key="${key/#"$HOME"\//\~/}"
+  errors="$(mktemp)"
+  if passphrase="$(jq -n --arg key "$key" '{ Passphrase: $key }' | keymanager agent ask 2> "$errors")"; then
+    rm -f -- "$errors"
+    printf '%s\n' "$passphrase"
+    exit 0
+  fi
+  # It also fails when cancelled, but then without an error
+  if grep -q '^error' "$errors"; then
+    rm -f -- "$errors"
+    return 1
+  fi
+  rm -f -- "$errors"
+  exit 1
+}
+
+# Not when choosing a passphrase, which may be empty, or for a hardware token
+case "$question" in
+  *"(empty for no passphrase)"* | *"PKCS#11"*) ;;
+  "Enter passphrase for key "*) ask_key_manager "${question#Enter passphrase for key }" || true ;;
+  "Enter passphrase for "*) ask_key_manager "${question#Enter passphrase for }" || true ;;
+  "Bad passphrase, try again for "*) ask_key_manager "${question#Bad passphrase, try again for }" || true ;;
+esac
 
 replies="$(ask "SETPROMPT Password:" GETPIN)" || exit 1
 if grep -q '^ERR ' <<< "$replies"; then

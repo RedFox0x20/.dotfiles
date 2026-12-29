@@ -71,6 +71,7 @@ let
     ];
     runtimeEnv = {
       SETUP_EMAIL = identity.email;
+      SSH_ASKPASS_REQUIRE = "never"; # it explains each question in the terminal
       # Bash arrays: path to type, and a list of IDs
       SETUP_SSH_KEYS = lib.mapAttrs' (name: key: lib.nameValuePair (sshKeyPath name) key.type) sshKeys;
       SETUP_GPG_KEYS = gpgKeys;
@@ -92,8 +93,10 @@ let
   ssh-askpass = pkgs.writeShellApplication {
     name = "ssh-askpass";
     runtimeInputs = with pkgs; [
+      coreutils
       gnugrep
       gnused
+      jq
       libnotify
     ];
     runtimeEnv.PINENTRY = lib.getExe pinentry;
@@ -126,9 +129,12 @@ in
     enableDefaultConfig = false;
     settings = lib.mergeAttrsList (sshHosts ++ [ { "*".AddKeysToAgent = "yes"; } ]);
   };
-  # ssh asks in the terminal if there is one. Otherwise, such as in VS Code and
-  # Claude Code, it uses the same dialog as GPG.
-  home.sessionVariables.SSH_ASKPASS = lib.getExe ssh-askpass;
+  # On the desktop ssh asks in a window, even if there is a terminal: that of Key
+  # Manager for the passphrase of a key, otherwise the same dialog as GPG.
+  home.sessionVariables = {
+    SSH_ASKPASS = lib.getExe ssh-askpass;
+    SSH_ASKPASS_REQUIRE = "prefer";
+  };
   services.ssh-agent = {
     enable = true;
     defaultMaximumIdentityLifetime = unlockedSeconds;
