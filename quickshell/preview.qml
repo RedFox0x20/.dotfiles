@@ -1,12 +1,17 @@
-// Renders the power menu or the microphone indicator to an image, without
-// showing a window. Used by scripts/preview.sh; the bar doesn't load this file.
+// Renders the power menu or part of the bar to an image, without showing a window. Used by scripts/preview.sh; the bar doesn't load this file.
 import Quickshell
 import QtQuick
 
 ShellRoot {
   id: root
 
-  readonly property bool showMic: Quickshell.env("PREVIEW_VIEW") === "mic"
+  readonly property string view: Quickshell.env("PREVIEW_VIEW") ?? "power-menu"
+  readonly property var services: [
+    { id: "ssh", label: "SSH", name: "SSH server", state: "active" },
+    { id: "vnc", label: "VNC", name: "VNC server", state: "failed" },
+    { id: "ssh-agent", label: "SSH agent", name: "SSH agent", state: "inactive" },
+    { id: "gpg-agent", label: "GPG agent", name: "GPG agent", state: "active" }
+  ]
 
   FloatingWindow {
     implicitWidth: 960
@@ -15,7 +20,7 @@ ShellRoot {
     PowerMenu {
       id: menu
 
-      visible: !root.showMic
+      visible: root.view === "power-menu"
       anchors.fill: parent
       fontFamily: "JetBrainsMono Nerd Font"
       background: "#1e212a"
@@ -28,7 +33,7 @@ ShellRoot {
     Rectangle {
       id: mic
 
-      visible: root.showMic
+      visible: root.view === "mic"
       width: 240
       height: 32
       color: "#1e212a"
@@ -53,10 +58,51 @@ ShellRoot {
       }
     }
 
+    Rectangle {
+      id: services
+
+      visible: root.view === "services"
+      width: 480
+      height: 230
+      color: "#101218"
+
+      Rectangle {
+        width: parent.width
+        height: 32
+        color: "#1e212a"
+
+        ServiceIndicators {
+          x: 12
+          anchors.verticalCenter: parent.verticalCenter
+          services: root.services
+          fontFamily: "JetBrainsMono Nerd Font"
+          fontSize: 14
+          foreground: "#e6e8ee"
+          mutedColor: "#8b91a3"
+          accent: "#33ccff"
+          failedColor: "#ff6b6b"
+        }
+      }
+
+      ServicePanel {
+        x: 12
+        y: 40
+        services: root.services
+        busy: ""
+        fontFamily: "JetBrainsMono Nerd Font"
+        fontSize: 14
+        background: "#1e212a"
+        foreground: "#e6e8ee"
+        mutedColor: "#8b91a3"
+        accent: "#33ccff"
+        failedColor: "#ff6b6b"
+      }
+    }
+
     Timer {
       interval: 300
       running: true
-      onTriggered: (root.showMic ? mic : menu).grabToImage(result => {
+      onTriggered: ({ mic: mic, services: services }[root.view] ?? menu).grabToImage(result => {
         const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
         console.log(saved ? "Preview saved" : "Could not save the preview");
         Qt.quit();

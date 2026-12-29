@@ -1,4 +1,5 @@
-// A simple top bar: workspaces, clock, volume, microphone and tray. Also the power menu.
+// A simple top bar: workspaces, services, clock, addresses, volume, microphone and
+// tray. Also the power menu.
 //
 // Show or hide it with Super+B (hypr/hyprland.lua), or from a terminal:
 //   qs ipc call bar toggle|open|close
@@ -30,6 +31,7 @@ ShellRoot {
   readonly property color foreground: "#e6e8ee"
   readonly property color muted: "#8b91a3"
   readonly property color accent: "#33ccff"
+  readonly property color failed: "#ff6b6b"
 
   property bool barVisible: true
 
@@ -98,6 +100,11 @@ ShellRoot {
   SystemClock {
     id: clock
     precision: SystemClock.Minutes
+  }
+
+  SystemStatus {
+    id: status
+    active: root.barVisible
   }
 
   readonly property PwNode sink: Pipewire.defaultAudioSink
@@ -175,6 +182,8 @@ ShellRoot {
 
       // Workspaces: click to switch
       Row {
+        id: workspaces
+
         anchors.left: parent.left
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
@@ -209,6 +218,54 @@ ShellRoot {
         }
       }
 
+      // SSH, VNC and key agents: click to open or close the panel that starts and
+      // stops them
+      ServiceIndicators {
+        id: indicators
+
+        anchors.left: workspaces.right
+        anchors.leftMargin: 20
+        anchors.verticalCenter: parent.verticalCenter
+        services: status.services
+        fontFamily: root.fontFamily
+        fontSize: root.fontSize
+        foreground: root.foreground
+        mutedColor: root.muted
+        accent: root.accent
+        failedColor: root.failed
+        onClicked: servicePopup.open = !servicePopup.open
+      }
+
+      PopupWindow {
+        id: servicePopup
+
+        property bool open: false
+
+        visible: open && root.barVisible
+        color: "transparent"
+        implicitWidth: servicePanel.implicitWidth
+        implicitHeight: servicePanel.implicitHeight
+        anchor.window: bar
+        anchor.rect.x: indicators.x
+        anchor.rect.y: root.barHeight + 6
+
+        ServicePanel {
+          id: servicePanel
+
+          anchors.fill: parent
+          services: status.services
+          busy: status.busy
+          fontFamily: root.fontFamily
+          fontSize: root.fontSize
+          background: root.background
+          foreground: root.foreground
+          mutedColor: root.muted
+          accent: root.accent
+          failedColor: root.failed
+          onSetRunning: (service, run) => status.setRunning(service, run)
+        }
+      }
+
       // Clock
       BarText {
         anchors.centerIn: parent
@@ -220,6 +277,19 @@ ShellRoot {
         anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
         spacing: 14
+
+        // Addresses on the local network and Tailscale
+        BarText {
+          anchors.verticalCenter: parent.verticalCenter
+          color: status.lanAddress ? root.foreground : root.muted
+          text: `LAN ${status.lanAddress || "off"}`
+        }
+
+        BarText {
+          anchors.verticalCenter: parent.verticalCenter
+          color: status.tailscaleAddress ? root.foreground : root.muted
+          text: `Tailscale ${status.tailscaleAddress || "off"}`
+        }
 
         // Volume: scroll to change, click to mute
         BarText {

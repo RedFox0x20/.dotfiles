@@ -2,9 +2,10 @@
 # Render part of the desktop shell (quickshell/) to a PNG, without showing a
 # window or touching the running bar.
 #
-# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | mic]
+# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | mic | services]
 # SELECTED is the highlighted button, 0 to 4. "mic" shows the bar's microphone
-# indicator, on and muted.
+# indicator, on and muted. "services" shows the service indicators and panel, with
+# made-up states.
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -14,7 +15,7 @@ case "${1:-}" in
 esac
 
 view="${2:-power-menu}"
-[[ "$view" == power-menu || "$view" == mic ]] || die "unknown view '$view' (see --help)"
+[[ "$view" == power-menu || "$view" == mic || "$view" == services ]] || die "unknown view '$view' (see --help)"
 
 output="$(realpath -- "$1")"
 runtime="$(mktemp -d)"
