@@ -26,7 +26,7 @@ ShellRoot {
       background: "#1e212a"
       foreground: "#e6e8ee"
       muted: "#8b91a3"
-      accent: "#33ccff"
+      accent: "#ff8cc6"
       current: Number(Quickshell.env("PREVIEW_SELECTED") ?? 0)
     }
 
@@ -36,7 +36,7 @@ ShellRoot {
       visible: root.view === "mic"
       width: 240
       height: 32
-      color: "#1e212a"
+      color: "#000000"
 
       Row {
         anchors.centerIn: parent
@@ -64,12 +64,19 @@ ShellRoot {
       visible: root.view === "services"
       width: 480
       height: 230
-      color: "#101218"
+      color: "#000000"
 
       Rectangle {
         width: parent.width
         height: 32
-        color: "#1e212a"
+        color: "#000000"
+
+        Rectangle {
+          anchors.bottom: parent.bottom
+          width: parent.width
+          height: 2
+          color: "#ff8cc6"
+        }
 
         ServiceIndicators {
           x: 12
@@ -79,7 +86,7 @@ ShellRoot {
           fontSize: 14
           foreground: "#e6e8ee"
           mutedColor: "#8b91a3"
-          accent: "#33ccff"
+          accent: "#ff8cc6"
           failedColor: "#ff6b6b"
         }
       }
@@ -94,7 +101,7 @@ ShellRoot {
         background: "#1e212a"
         foreground: "#e6e8ee"
         mutedColor: "#8b91a3"
-        accent: "#33ccff"
+        accent: "#ff8cc6"
         failedColor: "#ff6b6b"
       }
     }

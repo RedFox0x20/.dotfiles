@@ -27,10 +27,12 @@ ShellRoot {
   readonly property int barHeight: 32
   readonly property int fontSize: 14
   readonly property string fontFamily: "JetBrainsMono Nerd Font"
+  // Matches the desktop background (misc.background_color in hypr/hyprland.lua)
+  readonly property color barBackground: "#000000"
   readonly property color background: "#1e212a"
   readonly property color foreground: "#e6e8ee"
   readonly property color muted: "#8b91a3"
-  readonly property color accent: "#33ccff"
+  readonly property color accent: "#ff8cc6"
   readonly property color failed: "#ff6b6b"
 
   property bool barVisible: true
@@ -175,13 +177,21 @@ ShellRoot {
 
       screen: modelData
       visible: root.barVisible
-      color: root.background
+      color: root.barBackground
       implicitHeight: root.barHeight
 
       anchors {
         top: true
         left: true
         right: true
+      }
+
+      // Same width as the window borders
+      Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 2
+        color: root.accent
       }
 
       // Workspaces: click to switch
