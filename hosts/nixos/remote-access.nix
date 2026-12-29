@@ -36,7 +36,7 @@ in
   services.openssh = {
     enable = true;
     openFirewall = false; # it would open the port to everyone
-    authorizedKeysInHomedir = false; # only the keys listed below
+    authorizedKeysInHomedir = true; # ~/.ssh/authorized_keys, besides the keys below
     settings = {
       # Keys only
       AuthenticationMethods = "publickey";
@@ -55,7 +55,8 @@ in
     "!/home/red/.local/state/remote-access/ssh.off";
 
   # Public keys of the devices that may log in, one line each: the contents of
-  # ~/.ssh/id_ed25519.pub on that device. Nobody can log in while this is empty.
+  # ~/.ssh/id_ed25519.pub on that device. Keys in ~/.ssh/authorized_keys on this
+  # computer work too, without a rebuild.
   users.users.red.openssh.authorizedKeys.keys = [
   ];
 
