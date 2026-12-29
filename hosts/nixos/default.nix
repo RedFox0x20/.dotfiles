@@ -117,6 +117,17 @@
   services.greetd = {
     enable = true;
     useTextGreeter = true;
+    # Logs in once after starting the computer, so that VNC works without anyone
+    # at the keyboard. The session locks itself at once: lock-autologin
+    # (home/red/services.nix) sees this file, and ends the session if it can't.
+    settings.initial_session = {
+      user = "red";
+      command = pkgs.writeShellScript "autologin" ''
+        set -eu
+        ${pkgs.coreutils}/bin/touch "$XDG_RUNTIME_DIR/autologin"
+        exec uwsm start -e -D Hyprland hyprland.desktop
+      '';
+    };
     settings.default_session = {
       user = "greeter";
       command = lib.concatStringsSep " " [
@@ -132,7 +143,9 @@
 
   # System halves of programs that are configured in home/red
   programs.dconf.enable = true; # GTK settings
-  security.pam.services.hyprlock = { }; # lets hyprlock check the password
+  # Lets hyprlock check the password. It also unlocks the keyring, which the
+  # automatic login can't do.
+  security.pam.services.hyprlock.enableGnomeKeyring = true;
   services.dbus.packages = [ pkgs.gcr_3 ]; # pinentry-gnome3 dialog
   services.gnome.gnome-keyring.enable = true;
   services.gnome.gcr-ssh-agent.enable = false; # home/red/keys.nix runs ssh-agent

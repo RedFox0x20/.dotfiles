@@ -8,6 +8,9 @@
 # While you are connected, the workspaces of all monitors are on the shared one.
 # They go back when you disconnect.
 #
+# After a restart of the computer it works without logging in locally first: the
+# session starts by itself, locked (services.greetd in hosts/nixos/default.nix).
+#
 # Connect with TigerVNC or RealVNC Viewer to <address>:5900, and log in as red
 # with the login password. The viewer shows the fingerprint of this machine's key;
 # accept it only if it matches the one in: journalctl --user -u w0vncserver

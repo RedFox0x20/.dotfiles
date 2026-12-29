@@ -441,7 +441,8 @@ hl.window_rule({
 
 -- Give each app in home/red/autostart.nix its own workspace at login.
 -- "silent" stops the view from jumping there. The rules only run for the first
--- minute, so windows you open later appear on the workspace you are on.
+-- minute, so windows you open later appear on the workspace you are on. After an
+-- automatic login, the minute starts when you unlock the session.
 -- Find an app's class with `hyprctl clients`.
 local autostartWorkspaces = {
     ["brave-browser"] = 1,
@@ -467,5 +468,14 @@ end
 
 hl.on("hyprland.start", function()
     setAutostartRules(true)
-    hl.timer(function() setAutostartRules(false) end, { timeout = 60000, type = "oneshot" })
+    local function disableLater()
+        local marker = io.open(os.getenv("XDG_RUNTIME_DIR") .. "/autologin")
+        if marker then
+            marker:close()
+            hl.timer(disableLater, { timeout = 5000, type = "oneshot" })
+        else
+            hl.timer(function() setAutostartRules(false) end, { timeout = 60000, type = "oneshot" })
+        end
+    end
+    disableLater()
 end)

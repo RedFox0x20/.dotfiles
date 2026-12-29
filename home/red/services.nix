@@ -33,6 +33,39 @@ let
     '';
   };
 
+  # Locks the session that starts by itself with the computer (services.greetd in
+  # hosts/nixos). Not started from hypr/hyprland.lua, as a mistake in that file
+  # would then leave the session unlocked.
+  lock-autologin = pkgs.writeShellApplication {
+    name = "lock-autologin";
+    runtimeInputs = [
+      lock-session
+      osConfig.programs.hyprland.package
+      osConfig.programs.uwsm.package
+      pkgs.coreutils
+    ];
+    text = ''
+      # Exists until the first unlock. The apps in autostart.nix wait for that.
+      marker="$XDG_RUNTIME_DIR/autologin"
+      [[ -e "$marker" ]] || exit 0
+
+      locked() { [[ "$(timeout 2 hyprctl locked)" == true* ]]; }
+
+      lock-session &
+      for _ in {1..50}; do
+        if locked; then break; fi
+        sleep 0.2
+      done
+      if ! locked; then
+        echo "Could not lock the session, ending it" >&2
+        exec uwsm stop
+      fi
+
+      while locked; do sleep 1; done
+      rm -f "$marker"
+    '';
+  };
+
   update-reminder = pkgs.writeShellApplication {
     name = "update-reminder";
     runtimeInputs = with pkgs; [
@@ -56,6 +89,18 @@ let
   screen = action: "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"${action}\" })'";
 in
 {
+  systemd.user.services.lock-autologin = {
+    Unit = {
+      Description = "Lock the session after an automatic login";
+      PartOf = [ config.wayland.systemd.target ];
+      After = [ config.wayland.systemd.target ];
+      # A rebuild must not stop the lock screen
+      X-SwitchMethod = "keep-old";
+    };
+    Service.ExecStart = lib.getExe lock-autologin;
+    Install.WantedBy = [ config.wayland.systemd.target ];
+  };
+
   # Screen lock. The password check needs security.pam.services.hyprlock on the
   # system side (hosts/nixos).
   programs.hyprlock = {
