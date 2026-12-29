@@ -1,20 +1,56 @@
 # TigerVNC server, which shares the primary monitor while you are logged in. The
 # firewall and password check are in hosts/nixos/remote-access.nix.
 #
+# Without the primary monitor it shares another one, and without any monitor the
+# virtual screen that Hyprland adds. If that changes while you are connected, the
+# connection closes; connect again.
+#
 # Connect with TigerVNC or RealVNC Viewer to <address>:5900, and log in as red
 # with the login password. The viewer shows the fingerprint of this machine's key;
 # accept it only if it matches the one in: journalctl --user -u w0vncserver
 {
   config,
   lib,
+  osConfig,
   pkgs,
   ...
 }:
 
 let
   tigervnc = pkgs.tigervnc.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ../../pkgs/tigervnc-pointer-output.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ../../pkgs/tigervnc-pointer-output.patch
+      ../../pkgs/tigervnc-changing-screens.patch
+    ];
   });
+
+  # Runs after someone logs in over VNC, to make sure there is a screen to share.
+  # Screens turn off again when idle (services.nix).
+  wake-screens = pkgs.writeShellApplication {
+    name = "vnc-wake-screens";
+    runtimeInputs = [
+      osConfig.programs.hyprland.package
+      pkgs.coreutils
+    ];
+    text = ''
+      screens() {
+        [[ "$(timeout 2 hyprctl -j monitors | tr -d '[:space:]')" == *'"name"'* ]]
+      }
+
+      # Hyprland adds a virtual screen when the last monitor goes away, but not if
+      # it started without one. Removing a temporary screen makes it do so.
+      if ! screens; then
+        timeout 2 hyprctl output create headless vnc-temporary
+        timeout 2 hyprctl output remove vnc-temporary
+        for _ in {1..20}; do
+          sleep 0.1
+          if screens; then break; fi
+        done
+      fi
+
+      timeout 2 hyprctl dispatch 'hl.dsp.dpms({ action = "on" })'
+    '';
+  };
 
   prepare-key = pkgs.writeShellApplication {
     name = "vnc-prepare-key";
@@ -56,6 +92,10 @@ in
     # Don't add sandboxing such as NoNewPrivileges: it stops the setuid helper
     # that checks the password.
     Service = {
+      Environment = [
+        "W0VNCSERVER_OUTPUT=DP-1" # primaryMonitor in hypr/hyprland.lua
+        "W0VNCSERVER_START_COMMAND=${lib.getExe wake-screens}"
+      ];
       ExecStartPre = "${lib.getExe prepare-key} %S/w0vncserver/rsa.pem";
       ExecStart = lib.concatStringsSep " " [
         (lib.getExe' tigervnc "w0vncserver")
@@ -71,8 +111,9 @@ in
       ];
       StateDirectory = "w0vncserver";
       StateDirectoryMode = "0700";
-      Restart = "on-failure";
-      RestartSec = 5;
+      # Also after a normal exit, which is how it ends when the screen goes away
+      Restart = "always";
+      RestartSec = 1;
     };
     Install.WantedBy = [ config.wayland.systemd.target ];
   };
