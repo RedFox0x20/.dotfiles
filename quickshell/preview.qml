@@ -7,10 +7,10 @@ ShellRoot {
 
   readonly property string view: Quickshell.env("PREVIEW_VIEW") ?? "power-menu"
   readonly property var services: [
-    { id: "ssh", label: "SSH", name: "SSH server", state: "active" },
+    { id: "ssh", label: "SSH", name: "SSH server", state: "inactive" },
     { id: "vnc", label: "VNC", name: "VNC server", state: "failed" },
-    { id: "ssh-agent", label: "SSH agent", name: "SSH agent", state: "inactive" },
-    { id: "gpg-agent", label: "GPG agent", name: "GPG agent", state: "active" }
+    { id: "ssh-agent", label: "SSH agent", name: "SSH agent", state: "active", provider: "OpenSSH" },
+    { id: "gpg-agent", label: "GPG agent", name: "GPG agent", state: "active", provider: "GnuPG (when needed)" }
   ]
 
   FloatingWindow {

@@ -54,17 +54,32 @@ Rectangle {
         width: rows.width
         height: 36
 
-        Text {
+        Column {
           anchors.verticalCenter: parent.verticalCenter
-          text: row.modelData.name
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: root.fontSize
+
+          Text {
+            text: row.modelData.name
+            color: root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: root.fontSize
+          }
+
+          // The application that provides an agent
+          Text {
+            visible: text !== ""
+            width: rows.width - 80 // up to the button
+            elide: Text.ElideRight
+            text: row.modelData.provider ?? ""
+            textFormat: Text.PlainText
+            color: root.mutedColor
+            font.family: root.fontFamily
+            font.pixelSize: root.fontSize - 3
+          }
         }
 
         Text {
           x: 130
-          anchors.verticalCenter: parent.verticalCenter
+          y: row.modelData.provider ? 0 : (row.height - height) / 2 // next to the name
           text: root.busy === row.modelData.id ? "Waiting…" : root.stateNames[row.modelData.state] ?? "Unknown"
           color: row.modelData.state === "failed" ? root.failedColor
             : row.modelData.state === "active" ? root.accent : root.mutedColor

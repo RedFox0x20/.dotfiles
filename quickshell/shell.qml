@@ -102,9 +102,13 @@ ShellRoot {
     precision: SystemClock.Minutes
   }
 
+  // How many service panels are open, as each screen has its own
+  property int openServicePanels: 0
+
   SystemStatus {
     id: status
     active: root.barVisible
+    showProviders: root.openServicePanels > 0
   }
 
   readonly property PwNode sink: Pipewire.defaultAudioSink
@@ -241,7 +245,11 @@ ShellRoot {
 
         property bool open: false
 
-        visible: open && root.barVisible
+        readonly property bool shown: open && root.barVisible
+        onShownChanged: root.openServicePanels += shown ? 1 : -1
+        Component.onDestruction: if (shown) root.openServicePanels--
+
+        visible: shown
         color: "transparent"
         implicitWidth: servicePanel.implicitWidth
         implicitHeight: servicePanel.implicitHeight

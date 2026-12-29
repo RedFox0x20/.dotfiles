@@ -10,6 +10,9 @@ Scope {
   // Off while nothing shows the information
   property bool active: true
 
+  // On while the panel is open. Only it shows which applications provide the agents.
+  property bool showProviders: false
+
   // Empty when not connected
   property string lanAddress: ""
   property string tailscaleAddress: ""
@@ -20,6 +23,9 @@ Scope {
   // systemd's ActiveState of each unit
   property var systemStates: ({})
   property var userStates: ({})
+
+  // The application behind each agent, by service ID (agent-providers.py)
+  property var providers: ({})
 
   // system: a system service, so starting and stopping asks for the password
   // remember: stays off after a restart when stopped here. The file <id>.off
@@ -34,7 +40,8 @@ Scope {
   ]
 
   readonly property var services: units.map(unit => Object.assign({
-    state: (unit.system ? systemStates : userStates)[unit.unit] ?? "unknown"
+    state: (unit.system ? systemStates : userStates)[unit.unit] ?? "unknown",
+    provider: providers[unit.id] ?? ""
   }, unit))
 
   readonly property string offDirectory: `${Quickshell.env("HOME")}/.local/state/remote-access`
@@ -55,7 +62,10 @@ Scope {
     userUnits.running = true;
     lan.running = true;
     tailscale.running = true;
+    if (root.showProviders) agentProviders.running = true;
   }
+
+  onShowProvidersChanged: if (showProviders) agentProviders.running = true
 
   function setRunning(service: var, run: bool): void {
     if (root.busy) return;
@@ -117,6 +127,17 @@ Scope {
     command: root.showCommand(false)
     stdout: StdioCollector {
       onStreamFinished: root.userStates = root.parseStates(text)
+    }
+  }
+
+  Process {
+    id: agentProviders
+    command: ["python3", Quickshell.shellPath("agent-providers.py")]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const found = root.parseJson(text);
+        root.providers = Array.isArray(found) ? {} : found; // an array after an error
+      }
     }
   }
 
