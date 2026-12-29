@@ -5,6 +5,9 @@
 # virtual screen that Hyprland adds. If that changes while you are connected, the
 # connection closes; connect again.
 #
+# While you are connected, the workspaces of all monitors are on the shared one.
+# They go back when you disconnect.
+#
 # Connect with TigerVNC or RealVNC Viewer to <address>:5900, and log in as red
 # with the login password. The viewer shows the fingerprint of this machine's key;
 # accept it only if it matches the one in: journalctl --user -u w0vncserver
@@ -52,6 +55,62 @@ let
     '';
   };
 
+  # vnc-workspaces gather|return
+  # Moves all workspaces to the shared screen, and back to where they were.
+  workspaces = pkgs.writeShellApplication {
+    name = "vnc-workspaces";
+    runtimeInputs = [
+      osConfig.programs.hyprland.package
+      pkgs.coreutils
+      pkgs.jq
+    ];
+    text = ''
+      state="$XDG_RUNTIME_DIR/vnc-workspaces.json"
+
+      ctl() { timeout 2 hyprctl "$@"; }
+      move() { ctl dispatch "hl.dsp.workspace.move({ workspace = $1, monitor = \"$2\" })"; }
+      show() { ctl dispatch "hl.dsp.focus({ workspace = $1 })"; }
+
+      # Workspaces with an ID below 1 are special, such as the scratchpad, which
+      # opens on any monitor
+      current() {
+        jq -n --argjson workspaces "$(ctl -j workspaces)" --argjson monitors "$(ctl -j monitors)" '{
+          workspaces: [$workspaces[] | select(.id > 0) | { id, monitor }],
+          shown: [$monitors | sort_by(.focused)[] | .activeWorkspace.id | select(. > 0)]
+        }'
+      }
+
+      return_all() {
+        [[ -s "$state" ]] || return 0
+        # Only those that still exist, to monitors that are still there
+        jq -r --argjson now "$(current)" --argjson monitors "$(ctl -j monitors)" '
+          .workspaces[] | . as $old
+          | select(any($monitors[]; .name == $old.monitor))
+          | select(any($now.workspaces[]; .id == $old.id and .monitor != $old.monitor))
+          | "\(.id) \(.monitor)"' "$state" |
+          while read -r id monitor; do move "$id" "$monitor"; done
+        jq -r --argjson now "$(current)" '
+          .shown[] as $id | select(any($now.workspaces[]; .id == $id)) | $id' "$state" |
+          while read -r id; do show "$id"; done
+        rm -f "$state"
+      }
+
+      case "$1" in
+        gather)
+          return_all # left over if the server was killed
+          shared="$W0VNCSERVER_SHARED_OUTPUT"
+          [[ -n "$shared" ]] || exit 0
+          current > "$state"
+          jq -r --arg shared "$shared" \
+            '.workspaces[] | select(.monitor != $shared) | .id' "$state" |
+            while read -r id; do move "$id" "$shared"; done
+          show "$(jq -r '.shown[-1]' "$state")"
+          ;;
+        return) return_all ;;
+      esac
+    '';
+  };
+
   prepare-key = pkgs.writeShellApplication {
     name = "vnc-prepare-key";
     runtimeInputs = with pkgs; [
@@ -95,6 +154,8 @@ in
       Environment = [
         "W0VNCSERVER_OUTPUT=DP-1" # primaryMonitor in hypr/hyprland.lua
         "W0VNCSERVER_START_COMMAND=${lib.getExe wake-screens}"
+        "'W0VNCSERVER_SHARED_COMMAND=${lib.getExe workspaces} gather'"
+        "'W0VNCSERVER_STOP_COMMAND=${lib.getExe workspaces} return'"
       ];
       ExecStartPre = "${lib.getExe prepare-key} %S/w0vncserver/rsa.pem";
       ExecStart = lib.concatStringsSep " " [

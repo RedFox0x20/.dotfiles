@@ -6,6 +6,9 @@ once, when it starts, and stops working for good when that screen goes away.
   W0VNCSERVER_OUTPUT.
 - First run W0VNCSERVER_START_COMMAND, to turn on sleeping screens. They give no
   picture, and w0vncserver takes no input until it has one.
+- Then run W0VNCSERVER_SHARED_COMMAND, with the name of the screen in
+  W0VNCSERVER_SHARED_OUTPUT, and W0VNCSERVER_STOP_COMMAND after the last client
+  has left.
 - Exit when the shared screen goes away during a session, or when the compositor
   closes the connection, so that systemd restarts it.
 
@@ -52,7 +55,7 @@ Apply after tigervnc-pointer-output.patch.
  {
    display = wl_display_connect(name);
    if (!display)
-@@ -86,17 +87,64 @@
+@@ -86,17 +87,70 @@
    return &objects[interface];
  }
  
@@ -73,13 +76,21 @@ Apply after tigervnc-pointer-output.patch.
 +  if (outputs.empty())
 +    return false;
 +
-+  ObjectInfo selected = outputs.back();
++  bool found = false;
 +
 +  for (const ObjectInfo& info : outputs) {
 +    std::string outputName;
 +    wl_output* output;
 +
-+    if (!name || info.version < WL_OUTPUT_NAME_SINCE_VERSION)
++    if (found)
++      break;
++
++    // Keep the last one unless a later one has the right name
++    objects["wl_output"] = info;
++    sharedOutput = info.name;
++    sharedOutputName.clear();
++
++    if (info.version < WL_OUTPUT_NAME_SINCE_VERSION)
 +      continue;
 +
 +    output = (wl_output*)wl_registry_bind(registry, info.name,
@@ -89,12 +100,10 @@ Apply after tigervnc-pointer-output.patch.
 +    wl_display_roundtrip(display);
 +    wl_output_release(output);
 +
-+    if (outputName == name)
-+      selected = info;
++    sharedOutputName = outputName;
++    found = name && outputName == name;
 +  }
 +
-+  objects["wl_output"] = selected;
-+  sharedOutput = selected.name;
 +  return true;
 +}
 +
@@ -127,23 +136,25 @@ Apply after tigervnc-pointer-output.patch.
  
  struct wl_display;
  struct wl_registry;
-@@ -46,6 +47,10 @@
+@@ -46,6 +47,11 @@
      wl_registry* getRegistry() const { return registry; }
      ObjectInfo* getObjectInfo(const char* interface);
  
 +    // Choose the output to share: the one with this name, or else the one
 +    // announced last. Returns false if there are no outputs.
 +    bool selectOutput(const char* name);
++    const std::string& getOutputName() const { return sharedOutputName; }
 +
    private:
      void handleGlobalRegistry(uint32_t name, const char *interface,
                                uint32_t version);
-@@ -56,6 +61,8 @@
+@@ -56,6 +62,9 @@
      wl_registry* registry;
      static const struct wl_registry_listener listener;
      std::map<std::string, ObjectInfo> objects;
 +    std::vector<ObjectInfo> outputs;
 +    uint32_t sharedOutput;
++    std::string sharedOutputName;
    };
  };
  
@@ -175,20 +186,27 @@ Apply after tigervnc-pointer-output.patch.
  }
  
  WaylandDesktop::~WaylandDesktop()
-@@ -77,6 +73,27 @@
+@@ -75,8 +71,37 @@
+   server = vs;
+ }
  
++// Runs the command in an environment variable, if set, and waits for it
++static void runCommand(const char* variable)
++{
++  const char* command = getenv(variable);
++  GError* error = nullptr;
++
++  if (command &&
++      !g_spawn_command_line_sync(command, nullptr, nullptr, nullptr, &error)) {
++    vlog.error("Could not run %s: %s", variable, error->message);
++    g_error_free(error);
++  }
++}
++
  void WaylandDesktop::start()
  {
-+  // Runs once a client has logged in, such as to turn on sleeping screens,
-+  // which would never give a first frame
-+  const char* command = getenv("W0VNCSERVER_START_COMMAND");
-+  if (command) {
-+    GError* error = nullptr;
-+    if (!g_spawn_command_line_sync(command, nullptr, nullptr, nullptr, &error)) {
-+      vlog.error("Could not run the start command: %s", error->message);
-+      g_error_free(error);
-+    }
-+  }
++  // Such as to turn on sleeping screens, which would never give a first frame
++  runCommand("W0VNCSERVER_START_COMMAND");
 +
 +  // Connect for each session, as screens can come and go in between
 +  display = new wayland::Display();
@@ -196,6 +214,9 @@ Apply after tigervnc-pointer-output.patch.
 +    fatal_error("There is no screen to share");
 +    return;
 +  }
++  setenv("W0VNCSERVER_SHARED_OUTPUT", display->getOutputName().c_str(), 1);
++  runCommand("W0VNCSERVER_SHARED_COMMAND");
++
 +  output = new wayland::Output(display);
 +  seat = new wayland::Seat(display, std::bind(&WaylandDesktop::setLEDState,
 +                                              this, std::placeholders::_1));
@@ -203,7 +224,7 @@ Apply after tigervnc-pointer-output.patch.
    std::function<void()> desktopReadyCb = [this]() {
      virtualPointer = new wayland::VirtualPointer(display, seat, output);
      virtualKeyboard = new wayland::VirtualKeyboard(display, seat);
-@@ -106,6 +123,15 @@
+@@ -106,6 +131,17 @@
  
    delete pb;
    pb = nullptr;
@@ -216,6 +237,8 @@ Apply after tigervnc-pointer-output.patch.
 +
 +  delete display;
 +  display = nullptr;
++
++  runCommand("W0VNCSERVER_STOP_COMMAND");
  }
  
  void WaylandDesktop::pointerEvent(const core::Point& pos, uint16_t buttonMask)
