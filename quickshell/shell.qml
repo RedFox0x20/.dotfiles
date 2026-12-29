@@ -1,4 +1,4 @@
-// A simple top bar: workspaces, clock, volume and tray. Also the power menu.
+// A simple top bar: workspaces, clock, volume, microphone and tray. Also the power menu.
 //
 // Show or hide it with Super+B (hypr/hyprland.lua), or from a terminal:
 //   qs ipc call bar toggle|open|close
@@ -101,10 +101,11 @@ ShellRoot {
   }
 
   readonly property PwNode sink: Pipewire.defaultAudioSink
+  readonly property PwNode source: Pipewire.defaultAudioSource
 
   // Volume is only available for tracked devices
   PwObjectTracker {
-    objects: [root.sink]
+    objects: [root.sink, root.source]
   }
 
   // Tray apps that can't open their own window when clicked, by tray ID:
@@ -242,6 +243,16 @@ ShellRoot {
               volume.audio.volume = Math.max(0, Math.min(1, volume.audio.volume + step));
             }
           }
+        }
+
+        // Microphone: click to mute, or press Super+M (hypr/hyprland.lua)
+        MicIndicator {
+          anchors.verticalCenter: parent.verticalCenter
+          audio: root.source?.audio ?? null
+          foreground: root.foreground
+          mutedColor: root.muted
+          font.family: root.fontFamily
+          font.pixelSize: root.fontSize
         }
 
         // Tray: left click goes to the app, right click opens its menu
