@@ -22,9 +22,11 @@ Scope {
   property var userStates: ({})
 
   // system: a system service, so starting and stopping asks for the password
+  // remember: stays off after a restart when stopped here. The file <id>.off
+  // keeps the unit from starting (home/red/vnc.nix, hosts/nixos/remote-access.nix).
   readonly property var units: [
-    { id: "ssh", label: "SSH", name: "SSH server", unit: "sshd.service", system: true },
-    { id: "vnc", label: "VNC", name: "VNC server", unit: "w0vncserver.service" },
+    { id: "ssh", label: "SSH", name: "SSH server", unit: "sshd.service", system: true, remember: true },
+    { id: "vnc", label: "VNC", name: "VNC server", unit: "w0vncserver.service", remember: true },
     { id: "ssh-agent", label: "SSH agent", name: "SSH agent", unit: "ssh-agent.service" },
     // The socket, which starts the agent when something needs it. Stopping it
     // stops the agent too.
@@ -34,6 +36,19 @@ Scope {
   readonly property var services: units.map(unit => Object.assign({
     state: (unit.system ? systemStates : userStates)[unit.unit] ?? "unknown"
   }, unit))
+
+  readonly property string offDirectory: `${Quickshell.env("HOME")}/.local/state/remote-access`
+
+  // Run with the .off file and a systemctl command. The file only changes if the
+  // command works, as it doesn't when the password dialog is cancelled.
+  readonly property string rememberStart: `
+    if [ -e "$1" ]; then was_off=1; else was_off=; fi
+    file=$1; shift
+    rm -f -- "$file"
+    "$@" || { [ -z "$was_off" ] || : > "$file"; exit 1; }`
+  readonly property string rememberStop: `
+    file=$1; shift
+    "$@" && mkdir -p -- "\${file%/*}" && : > "$file"`
 
   function refresh(): void {
     systemUnits.running = true;
@@ -45,7 +60,10 @@ Scope {
   function setRunning(service: var, run: bool): void {
     if (root.busy) return;
     root.busy = service.id;
-    action.exec(["systemctl", ...(service.system ? [] : ["--user"]), run ? "start" : "stop", service.unit]);
+    const command = ["systemctl", ...(service.system ? [] : ["--user"]), run ? "start" : "stop", service.unit];
+    action.exec(service.remember
+      ? ["sh", "-c", run ? rememberStart : rememberStop, "sh", `${offDirectory}/${service.id}.off`, ...command]
+      : command);
   }
 
   function parseStates(text: string): var {

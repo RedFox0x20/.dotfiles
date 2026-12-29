@@ -1,0 +1,29 @@
+When a client loses its network, nothing closes the connection. The server would
+only notice after many minutes, or hours on an idle desktop, and keep the session
+as it is until then. Check clients that are silent for 15 seconds, and drop those
+that don't answer for another 15.
+
+--- a/common/network/TcpSocket.cxx
++++ b/common/network/TcpSocket.cxx
+@@ -206,6 +206,21 @@
+ {
+   // Disable Nagle's algorithm, to reduce latency
+   enableNagles(false);
++
++#ifdef TCP_USER_TIMEOUT
++  // Notice when the other side is gone
++  int on = 1, idle = 15, interval = 5, count = 3;
++  unsigned int timeout = 30000; // milliseconds, for data that isn't confirmed
++  if (setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on)) < 0 ||
++      setsockopt(sock, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle)) < 0 ||
++      setsockopt(sock, IPPROTO_TCP, TCP_KEEPINTVL,
++                 &interval, sizeof(interval)) < 0 ||
++      setsockopt(sock, IPPROTO_TCP, TCP_KEEPCNT, &count, sizeof(count)) < 0 ||
++      setsockopt(sock, IPPROTO_TCP, TCP_USER_TIMEOUT,
++                 &timeout, sizeof(timeout)) < 0) {
++    vlog.error("Unable to detect lost connections: %d", errorNumber);
++  }
++#endif
+ }
+ 
+ TcpSocket::TcpSocket(const char *host, int port)

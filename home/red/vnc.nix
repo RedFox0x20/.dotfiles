@@ -6,13 +6,14 @@
 # connection closes; connect again.
 #
 # While you are connected, the workspaces of all monitors are on the shared one.
-# They go back when you disconnect.
+# They go back when you disconnect, and the session locks: the real monitors and
+# keyboard work all the time, so it would otherwise stay open to anyone there.
 #
 # After a restart of the computer it works without logging in locally first: the
-# session starts by itself, locked (services.greetd in hosts/nixos/default.nix).
+# session starts by itself, locked (hosts/nixos/autologin.nix).
 #
-# Connect with TigerVNC or RealVNC Viewer to <address>:5900, and log in as red
-# with the login password. The viewer shows the fingerprint of this machine's key;
+# Connect with TigerVNC or RealVNC Viewer to <Tailscale address>:5900, and log in
+# as red with the login password. The viewer shows the fingerprint of this machine's key;
 # accept it only if it matches the one in: journalctl --user -u w0vncserver
 {
   config,
@@ -27,6 +28,7 @@ let
     patches = (old.patches or [ ]) ++ [
       ../../pkgs/tigervnc-pointer-output.patch
       ../../pkgs/tigervnc-changing-screens.patch
+      ../../pkgs/tigervnc-lost-connection.patch
     ];
   });
 
@@ -39,6 +41,8 @@ let
       pkgs.coreutils
     ];
     text = ''
+      touch "$XDG_RUNTIME_DIR/vnc-connected" # for end-session
+
       screens() {
         [[ "$(timeout 2 hyprctl -j monitors | tr -d '[:space:]')" == *'"name"'* ]]
       }
@@ -114,6 +118,24 @@ let
     '';
   };
 
+  # Runs after the last client has left, and again when the server stops, in case
+  # it crashed or was restarted while someone was connected.
+  end-session = pkgs.writeShellApplication {
+    name = "vnc-end-session";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.systemd
+      workspaces
+    ];
+    text = ''
+      connected="$XDG_RUNTIME_DIR/vnc-connected"
+      [[ -e "$connected" ]] || exit 0
+      loginctl lock-session
+      rm -f "$connected"
+      vnc-workspaces return
+    '';
+  };
+
   prepare-key = pkgs.writeShellApplication {
     name = "vnc-prepare-key";
     runtimeInputs = with pkgs; [
@@ -150,6 +172,8 @@ in
       PartOf = [ config.wayland.systemd.target ];
       After = [ config.wayland.systemd.target ];
       ConditionEnvironment = "WAYLAND_DISPLAY";
+      # Exists while VNC is turned off in the bar (quickshell/SystemStatus.qml)
+      ConditionPathExists = "!%S/remote-access/vnc.off";
     };
     # Don't add sandboxing such as NoNewPrivileges: it stops the setuid helper
     # that checks the password.
@@ -158,7 +182,7 @@ in
         "W0VNCSERVER_OUTPUT=DP-1" # primaryMonitor in hypr/hyprland.lua
         "W0VNCSERVER_START_COMMAND=${lib.getExe wake-screens}"
         "'W0VNCSERVER_SHARED_COMMAND=${lib.getExe workspaces} gather'"
-        "'W0VNCSERVER_STOP_COMMAND=${lib.getExe workspaces} return'"
+        "W0VNCSERVER_STOP_COMMAND=${lib.getExe end-session}"
       ];
       ExecStartPre = "${lib.getExe prepare-key} %S/w0vncserver/rsa.pem";
       ExecStart = lib.concatStringsSep " " [
@@ -173,6 +197,7 @@ in
         "-PlainUsers=red"
         "-PAMService=tigervnc"
       ];
+      ExecStopPost = lib.getExe end-session;
       StateDirectory = "w0vncserver";
       StateDirectoryMode = "0700";
       # Also after a normal exit, which is how it ends when the screen goes away

@@ -1,18 +1,20 @@
-# SSH and VNC, reachable from the local network and Tailscale only. The VNC
-# server runs in the desktop session (home/red/vnc.nix).
+# SSH, reachable from the local network and Tailscale, and VNC, from Tailscale
+# only. The VNC server runs in the desktop session (home/red/vnc.nix).
 { lib, ... }:
 
 let
   # The home network. Change this if the router uses another range.
   lan = "192.168.1.0/24";
+  # The network cards that connect to it: cable and Wi-Fi. Leaves out networks of
+  # containers and virtual machines, which can use the same range.
+  lanInterfaces = [
+    "enp10s0"
+    "wlo1"
+  ];
   # Every Tailscale address
   tailnet = [
     "100.64.0.0/10"
     "fd7a:115c:a1e0::/48"
-  ];
-  ports = [
-    22 # SSH
-    5900 # VNC
   ];
 in
 {
@@ -20,9 +22,14 @@ in
   # router forwards from the internet keep their public address, so they are
   # dropped, as is IPv6 from outside Tailscale.
   networking.firewall = {
-    interfaces.tailscale0.allowedTCPPorts = ports;
+    interfaces.tailscale0.allowedTCPPorts = [
+      22 # SSH
+      # VNC. Not from the local network: it takes the login password, without a
+      # key as for SSH, so only devices signed in to Tailscale may try.
+      5900
+    ];
     extraInputRules = ''
-      ip saddr ${lan} tcp dport { ${lib.concatMapStringsSep ", " toString ports} } accept
+      iifname { ${lib.concatStringsSep ", " lanInterfaces} } ip saddr ${lan} tcp dport 22 accept
     '';
   };
 
@@ -42,6 +49,10 @@ in
       LoginGraceTime = 30;
     };
   };
+
+  # Exists while SSH is turned off in the bar (quickshell/SystemStatus.qml)
+  systemd.services.sshd.unitConfig.ConditionPathExists =
+    "!/home/red/.local/state/remote-access/ssh.off";
 
   # Public keys of the devices that may log in, one line each: the contents of
   # ~/.ssh/id_ed25519.pub on that device. Nobody can log in while this is empty.
