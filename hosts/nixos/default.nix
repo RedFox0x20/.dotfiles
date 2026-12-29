@@ -8,6 +8,7 @@
 
 {
   imports = [
+    ./autologin.nix
     ./hardware-configuration.nix
     ./keyboard.nix
     ./nvidia.nix
@@ -117,17 +118,6 @@
   services.greetd = {
     enable = true;
     useTextGreeter = true;
-    # Logs in once after starting the computer, so that VNC works without anyone
-    # at the keyboard. The session locks itself at once: lock-autologin
-    # (home/red/services.nix) sees this file, and ends the session if it can't.
-    settings.initial_session = {
-      user = "red";
-      command = pkgs.writeShellScript "autologin" ''
-        set -eu
-        ${pkgs.coreutils}/bin/touch "$XDG_RUNTIME_DIR/autologin"
-        exec uwsm start -e -D Hyprland hyprland.desktop
-      '';
-    };
     settings.default_session = {
       user = "greeter";
       command = lib.concatStringsSep " " [

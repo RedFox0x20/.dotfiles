@@ -2,7 +2,7 @@
 # Leave the "open at startup" settings inside the apps off.
 # The workspace each app opens on is set at the end of hypr/hyprland.lua.
 # After an automatic login they wait until you unlock the session, as the keyring
-# is locked until then (lock-autologin in services.nix).
+# is locked until then (hosts/nixos/autologin.nix).
 { lib, pkgs, ... }:
 
 let
