@@ -7,6 +7,11 @@
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Over HTTPS, so that a new machine can fetch it before it has SSH keys
+    keymanager = {
+      url = "github:RedFox0x20/KeyManager";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

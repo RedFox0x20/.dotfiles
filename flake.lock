@@ -21,6 +21,26 @@
         "type": "github"
       }
     },
+    "keymanager": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798556000,
+        "narHash": "sha256-9/wLNijNzA7JuB6SZOKG2te2Gx8lN5gPcG5YmuQH+xo=",
+        "owner": "RedFox0x20",
+        "repo": "KeyManager",
+        "rev": "0ec0b38ea57b0d1cb7530900425c17a42a5da4e7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RedFox0x20",
+        "repo": "KeyManager",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1798352418,
@@ -40,6 +60,7 @@
     "root": {
       "inputs": {
         "home-manager": "home-manager",
+        "keymanager": "keymanager",
         "nixpkgs": "nixpkgs"
       }
     }

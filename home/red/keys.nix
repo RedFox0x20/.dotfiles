@@ -5,6 +5,7 @@
 # everything in the Nix store is world-readable.
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -104,6 +105,8 @@ let
   };
 in
 {
+  imports = [ inputs.keymanager.homeManagerModules.default ];
+
   assertions = [
     {
       assertion = lib.allUnique sshHostNames;
@@ -138,6 +141,14 @@ in
   services.ssh-agent = {
     enable = true;
     defaultMaximumIdentityLifetime = unlockedSeconds;
+  };
+
+  # Key Manager, with its agent started at login. The agent has its own socket:
+  # ssh keeps using ssh-agent above. To use this one instead, set
+  # agent.sshAuthSock and turn services.ssh-agent off.
+  programs.keymanager = {
+    enable = true;
+    agent.enable = true;
   };
 
   # GPG. The dialog also needs gcr on the system side (hosts/nixos).
