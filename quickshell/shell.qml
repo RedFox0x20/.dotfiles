@@ -278,17 +278,27 @@ ShellRoot {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 14
 
-        // Addresses on the local network and Tailscale
-        BarText {
+        // Addresses on the local network and Tailscale: click to copy
+        AddressText {
           anchors.verticalCenter: parent.verticalCenter
-          color: status.lanAddress ? root.foreground : root.muted
-          text: `LAN ${status.lanAddress || "off"}`
+          label: "LAN"
+          address: status.lanAddress
+          foreground: root.foreground
+          mutedColor: root.muted
+          accent: root.accent
+          font.family: root.fontFamily
+          font.pixelSize: root.fontSize
         }
 
-        BarText {
+        AddressText {
           anchors.verticalCenter: parent.verticalCenter
-          color: status.tailscaleAddress ? root.foreground : root.muted
-          text: `Tailscale ${status.tailscaleAddress || "off"}`
+          label: "Tailscale"
+          address: status.tailscaleAddress
+          foreground: root.foreground
+          mutedColor: root.muted
+          accent: root.accent
+          font.family: root.fontFamily
+          font.pixelSize: root.fontSize
         }
 
         // Volume: scroll to change, click to mute
