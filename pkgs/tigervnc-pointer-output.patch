@@ -1,0 +1,60 @@
+w0vncserver shares one monitor, but doesn't tell the compositor which one its
+pointer positions refer to. Hyprland then spreads them over all monitors, so
+clicks land in the wrong place. Bind the pointer to the shared monitor.
+
+--- a/unix/w0vncserver/wayland/objects/VirtualPointer.cxx
++++ b/unix/w0vncserver/wayland/objects/VirtualPointer.cxx
+@@ -30,6 +30,7 @@
+ 
+ #include <core/Rect.h>
+ 
++#include "Output.h"
+ #include "Seat.h"
+ #include "Display.h"
+ #include "VirtualPointer.h"
+@@ -60,14 +61,15 @@
+   }
+ }
+ 
+-VirtualPointer::VirtualPointer(Display* display, Seat* seat)
++VirtualPointer::VirtualPointer(Display* display, Seat* seat, Output* output)
+ : Object(display, "zwlr_virtual_pointer_manager_v1",
+          &zwlr_virtual_pointer_manager_v1_interface)
+ {
+   manager = (zwlr_virtual_pointer_manager_v1*) boundObject;
+ 
+-  cursor = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(manager,
+-                                                                  seat->getSeat());
++  // Absolute positions are relative to the output that is being shared
++  cursor = zwlr_virtual_pointer_manager_v1_create_virtual_pointer_with_output(
++    manager, seat->getSeat(), output->getOutput());
+   if (!cursor)
+     throw std::runtime_error("Failed to create virtual pointer");
+ 
+--- a/unix/w0vncserver/wayland/objects/VirtualPointer.h
++++ b/unix/w0vncserver/wayland/objects/VirtualPointer.h
+@@ -28,11 +28,12 @@
+ 
+ namespace wayland {
+   class Display;
++  class Output;
+   class Seat;
+ 
+   class VirtualPointer : public Object {
+   public:
+-    VirtualPointer(Display* display, Seat* seat);
++    VirtualPointer(Display* display, Seat* seat, Output* output);
+     ~VirtualPointer();
+ 
+     void motionAbsolute(uint32_t x, uint32_t y, uint32_t xExetent, uint32_t yExtent);
+--- a/unix/w0vncserver/wayland/WaylandDesktop.cxx
++++ b/unix/w0vncserver/wayland/WaylandDesktop.cxx
+@@ -78,7 +78,7 @@
+ void WaylandDesktop::start()
+ {
+   std::function<void()> desktopReadyCb = [this]() {
+-    virtualPointer = new wayland::VirtualPointer(display, seat);
++    virtualPointer = new wayland::VirtualPointer(display, seat, output);
+     virtualKeyboard = new wayland::VirtualKeyboard(display, seat);
+ 
+     server->setPixelBuffer(pb);

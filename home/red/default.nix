@@ -8,6 +8,7 @@
     ./gaming.nix
     ./keys.nix
     ./services.nix
+    ./vnc.nix
   ];
 
   # DO NOT CHANGE -- the version this home was first set up with.

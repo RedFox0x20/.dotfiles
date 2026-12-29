@@ -17,7 +17,8 @@
   nix.settings.allowed-users = [ "@wheel" ];
 
   # Incoming connections are blocked by default. Services open their own ports:
-  # Tailscale (UDP 41641) and Avahi (UDP 5353).
+  # Tailscale (UDP 41641) and Avahi (UDP 5353). SSH and VNC are in
+  # remote-access.nix.
   networking.nftables.enable = true;
   networking.firewall = {
     enable = true;

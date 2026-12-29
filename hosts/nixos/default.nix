@@ -11,6 +11,7 @@
     ./hardware-configuration.nix
     ./keyboard.nix
     ./nvidia.nix
+    ./remote-access.nix
     ./security.nix
     inputs.home-manager.nixosModules.home-manager
   ];
