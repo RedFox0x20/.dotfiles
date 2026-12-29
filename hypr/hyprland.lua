@@ -443,28 +443,60 @@ hl.window_rule({
 -- "silent" stops the view from jumping there. The rules only run for the first
 -- minute, so windows you open later appear on the workspace you are on. After an
 -- automatic login, the minute starts when you unlock the session.
--- Find an app's class with `hyprctl clients`.
-local autostartWorkspaces = {
-    ["brave-browser"] = 1,
-    ["discord"]       = 2,
-    ["steam"]         = 3,
+-- With "monitor", the app opens on that monitor, on the workspace shown there. The
+-- workspace number is then only used if the monitor isn't connected. Workspaces 1
+-- to 3 are on the primary monitor (see MONITORS).
+-- Find an app's class with `hyprctl clients`, and a monitor's name with
+-- `hyprctl monitors`.
+local autostartApps = {
+    ["brave-browser"] = { workspace = 1 },
+    ["discord"]       = { workspace = 2, monitor = "HDMI-A-1" },
+    ["steam"]         = { workspace = 3 },
 }
 
+local autostartActive = false
 local autostartRules = {}
-for class, workspace in pairs(autostartWorkspaces) do
-    table.insert(autostartRules, hl.window_rule({
-        name      = "autostart-" .. class,
-        match     = { class = "^" .. class .. "$" },
-        workspace = workspace .. " silent",
-        enabled   = false,
-    }))
+for class, app in pairs(autostartApps) do
+    local match = { class = "^" .. class .. "$" }
+    table.insert(autostartRules, {
+        monitor     = app.monitor,
+        onWorkspace = hl.window_rule({
+            name      = "autostart-" .. class,
+            match     = match,
+            workspace = app.workspace .. " silent",
+            enabled   = false,
+        }),
+        onMonitor = app.monitor and hl.window_rule({
+            name    = "autostart-monitor-" .. class,
+            match   = match,
+            monitor = app.monitor .. " silent",
+            enabled = false,
+        }),
+    })
+end
+
+-- Only one of an app's two rules is on, as a workspace takes precedence over a monitor
+local function updateAutostartRules()
+    for _, rule in ipairs(autostartRules) do
+        local connected = rule.monitor ~= nil and hl.get_monitor(rule.monitor) ~= nil
+        rule.onWorkspace:set_enabled(autostartActive and not connected)
+        if rule.onMonitor then
+            rule.onMonitor:set_enabled(autostartActive and connected)
+        end
+    end
 end
 
 local function setAutostartRules(enabled)
-    for _, rule in ipairs(autostartRules) do
-        rule:set_enabled(enabled)
-    end
+    autostartActive = enabled
+    updateAutostartRules()
 end
+
+-- A monitor can come or go while the apps wait for the first unlock
+hl.on("monitor.added", updateAutostartRules)
+hl.on("monitor.removed", function()
+    -- It may still be listed during the event
+    hl.timer(updateAutostartRules, { timeout = 100, type = "oneshot" })
+end)
 
 hl.on("hyprland.start", function()
     setAutostartRules(true)

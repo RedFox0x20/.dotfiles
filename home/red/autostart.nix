@@ -1,6 +1,6 @@
 # Apps opened once at login. Add or remove a line, then run `nr`.
 # Leave the "open at startup" settings inside the apps off.
-# The workspace each app opens on is set at the end of hypr/hyprland.lua.
+# The workspace or monitor each app opens on is set at the end of hypr/hyprland.lua.
 # After an automatic login they wait until you unlock the session, as the keyring
 # is locked until then (hosts/nixos/autologin.nix).
 { lib, pkgs, ... }:
