@@ -42,10 +42,34 @@ hl.monitor({
 })
 
 -- Hyprland has no primary monitor setting. Instead, start the cursor (and so
--- the focus) on this monitor, and keep the login apps' workspaces on it.
+-- the focus) on this monitor.
 hl.config({ cursor = { default_monitor = primaryMonitor } })
-for i = 1, 3 do
-    hl.workspace_rule({ workspace = tostring(i), monitor = primaryMonitor, default = i == 1 })
+
+-- Each monitor has its own workspaces 1 to 10. Hyprland numbers workspaces across
+-- all monitors, so those of the first monitor here are 1 to 10, those of the second
+-- 11 to 20, and so on. The bar (quickshell/shell.qml) shows them all as 1 to 10.
+local workspacesPerMonitor = 10
+local workspaceMonitors = { primaryMonitor, "HDMI-A-1" }
+
+local workspaceOffsets = {}
+for index, monitor in ipairs(workspaceMonitors) do
+    local offset = (index - 1) * workspacesPerMonitor
+    workspaceOffsets[monitor] = offset
+    for i = 1, workspacesPerMonitor do
+        hl.workspace_rule({ workspace = tostring(offset + i), monitor = monitor, default = i == 1 })
+    end
+end
+
+-- The Hyprland number of a monitor's workspace i
+local function workspaceOn(monitor, i)
+    local offset = workspaceOffsets[monitor.name]
+    if not offset then
+        -- A monitor not listed above gets its own range, unless it stands in for the
+        -- primary monitor, such as the virtual screen when no monitor is connected
+        offset = hl.get_monitor(primaryMonitor)
+            and (#workspaceMonitors + monitor.id) * workspacesPerMonitor or 0
+    end
+    return offset + i
 end
 
 -- X11 apps do have a primary monitor, and Steam puts its notifications on it.
@@ -322,21 +346,39 @@ hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
 hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }))
 
--- Switch workspaces with mainMod + [0-9]
--- Move active window to a workspace with mainMod + SHIFT + [0-9]
-for i = 1, 10 do
+-- Workspace i of the monitor the cursor is on, as a Hyprland number
+local function workspaceAtCursor(i)
+    local monitor = hl.get_monitor_at_cursor() or hl.get_active_monitor()
+    if not monitor then return i end
+
+    local id = workspaceOn(monitor, i)
+    -- It can be on another monitor, for example after one was disconnected
+    local workspace = hl.get_workspace(id)
+    if workspace and workspace.monitor and workspace.monitor.name ~= monitor.name then
+        hl.dispatch(hl.dsp.workspace.move({ workspace = id, monitor = monitor.name }))
+    end
+    return id
+end
+
+-- Switch workspaces on the monitor the cursor is on with mainMod + [0-9]
+-- Move active window to a workspace of that monitor with mainMod + SHIFT + [0-9]
+for i = 1, workspacesPerMonitor do
     local key = i % 10 -- 10 maps to key 0
-    hl.bind(mainMod .. " + " .. key,             hl.dsp.focus({ workspace = i}))
-    hl.bind(mainMod .. " + SHIFT + " .. key,     hl.dsp.window.move({ workspace = i }))
+    hl.bind(mainMod .. " + " .. key, function()
+        hl.dispatch(hl.dsp.focus({ workspace = workspaceAtCursor(i) }))
+    end)
+    hl.bind(mainMod .. " + SHIFT + " .. key, function()
+        hl.dispatch(hl.dsp.window.move({ workspace = workspaceAtCursor(i) }))
+    end)
 end
 
 -- Example special workspace (scratchpad)
 hl.bind(mainMod .. " + S",         hl.dsp.workspace.toggle_special("magic"))
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 
--- Scroll through existing workspaces with mainMod + scroll
-hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))
+-- Scroll through the existing workspaces of the monitor with mainMod + scroll
+hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "m+1" }))
+hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "m-1" }))
 
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
@@ -445,7 +487,7 @@ hl.window_rule({
 -- automatic login, the minute starts when you unlock the session.
 -- With "monitor", the app opens on that monitor, on the workspace shown there. The
 -- workspace number is then only used if the monitor isn't connected. Workspaces 1
--- to 3 are on the primary monitor (see MONITORS).
+-- to 10 are on the primary monitor (see MONITORS).
 -- Find an app's class with `hyprctl clients`, and a monitor's name with
 -- `hyprctl monitors`.
 local autostartApps = {

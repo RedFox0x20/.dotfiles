@@ -210,7 +210,9 @@ ShellRoot {
 
             BarText {
               anchors.centerIn: parent
-              text: workspace.modelData.name
+              // Each monitor has 10 workspaces: 11 is the first of the second
+              // monitor (workspacesPerMonitor in hypr/hyprland.lua)
+              text: (workspace.modelData.id - 1) % 10 + 1
               color: workspace.modelData.active ? root.background : root.muted
             }
 
