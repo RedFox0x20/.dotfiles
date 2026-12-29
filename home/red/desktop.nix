@@ -102,6 +102,29 @@ in
     noto-fonts-color-emoji
   ];
 
+  # The look of hyprlauncher, matching the panels of the bar (quickshell/shell.qml
+  # and ServicePanel.qml). Restart hyprlauncher to apply changes.
+  xdg.configFile."hypr/hyprtoolkit.conf".text = ''
+    background = rgb(1e212a)
+    # The search box and its border
+    base = rgb(2a2e3b)
+    alternate_base = rgb(363b4c)
+    text = rgb(e6e8ee)
+    bright_text = rgb(e6e8ee)
+    link_text = rgb(ff8cc6)
+    accent = rgb(ff8cc6)
+    accent_secondary = rgb(ff8cc6)
+
+    rounding_large = 10
+    rounding_small = 6
+
+    font_family = Inter
+    # In points: 16 pixels, as in the bar
+    font_size = 12
+    font_family_monospace = JetBrainsMono Nerd Font
+    icon_theme = breeze-dark
+  '';
+
   # Steam puts the icons of its games in ~/.local/share/icons/hicolor, which
   # hyprlauncher ignores unless it has an index.theme.
   xdg.dataFile."icons/hicolor/index.theme".source = hicolor-index;
