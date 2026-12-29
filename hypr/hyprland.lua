@@ -460,13 +460,35 @@ hl.window_rule({
 
 -- Hyprland offers HDR to every fullscreen window, and switches the monitor to it if
 -- the app accepts. VSCode (so probably any Chromium app) does, which makes ordinary
--- content much darker. Only let games switch.
+-- content much darker. Only let games switch: those matched here, and those found by
+-- allowSteamGameHDR below.
 hl.window_rule({
     name  = "no-auto-hdr",
     match = { class = "negative:^(steam_app_[0-9]+|gamescope)$" },
 
     no_auto_hdr = true,
 })
+
+-- Native Steam games have no common window class, but Steam sets SteamGameId in the
+-- environment of every game it starts. The property takes precedence over the rule.
+local function allowSteamGameHDR(window)
+    local environ = io.open("/proc/" .. tostring(window.pid) .. "/environ", "rb")
+    if not environ then return end
+    local variables = environ:read("a")
+    environ:close()
+
+    if variables and ("\0" .. variables):find("\0SteamGameId=", 1, true) then
+        hl.dispatch(hl.dsp.window.set_prop({ prop = "no_auto_hdr", value = "0", window = window }))
+    end
+end
+
+hl.on("window.open_early", allowSteamGameHDR)
+-- Games that were already open when this configuration was loaded
+hl.on("config.reloaded", function()
+    for _, window in ipairs(hl.get_windows()) do
+        allowSteamGameHDR(window)
+    end
+end)
 
 -- Path of Exile leaves fullscreen when it loses focus, and comes back as a small
 -- floating window. Open it fullscreen and ignore its own requests to change that.
