@@ -458,6 +458,16 @@ hl.window_rule({
     content = "game",
 })
 
+-- Hyprland offers HDR to every fullscreen window, and switches the monitor to it if
+-- the app accepts. VSCode (so probably any Chromium app) does, which makes ordinary
+-- content much darker. Only let games switch.
+hl.window_rule({
+    name  = "no-auto-hdr",
+    match = { class = "negative:^(steam_app_[0-9]+|gamescope)$" },
+
+    no_auto_hdr = true,
+})
+
 -- Path of Exile leaves fullscreen when it loses focus, and comes back as a small
 -- floating window. Open it fullscreen and ignore its own requests to change that.
 hl.window_rule({
