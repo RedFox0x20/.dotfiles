@@ -21,6 +21,9 @@
   home.sessionVariables.EDITOR = "vim";
 
   home.packages = with pkgs; [
+    # Graphics
+    blender
+
     # Sound
     pamixer
     pavucontrol
