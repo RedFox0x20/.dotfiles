@@ -50,6 +50,14 @@ let
       fi
     '';
   };
+
+  # hyprlauncher uses the first size listed that has the icon, not the best one,
+  # so this lists the largest sizes first.
+  hicolor-index = pkgs.runCommand "hicolor-index.theme" { } ''
+    index=${pkgs.hicolor-icon-theme}/share/icons/hicolor/index.theme
+    dirs="$(sed -n 's/^Directories=//p' "$index" | tr ',' '\n' | tac | paste -sd ,)"
+    sed "s|^Directories=.*|Directories=$dirs|" "$index" > "$out"
+  '';
 in
 {
   wayland.windowManager.hyprland = {
@@ -93,6 +101,13 @@ in
     noto-fonts-cjk-sans
     noto-fonts-color-emoji
   ];
+
+  # Steam puts the icons of its games in ~/.local/share/icons/hicolor, which
+  # hyprlauncher ignores unless it has an index.theme.
+  xdg.dataFile."icons/hicolor/index.theme".source = hicolor-index;
+  # VS Code only has a 1024x1024 icon, a size that hicolor does not list
+  xdg.dataFile."icons/hicolor/512x512/apps/vscode.png".source =
+    "${pkgs.vscode}/share/pixmaps/vscode.png";
 
   fonts.fontconfig = {
     enable = true;
