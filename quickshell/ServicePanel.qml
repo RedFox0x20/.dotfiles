@@ -9,8 +9,6 @@ Rectangle {
 
   required property var services // see SystemStatus.qml
   required property string busy
-  required property string fontFamily
-  required property int fontSize
   required property color background
   required property color foreground
   required property color mutedColor
@@ -57,34 +55,29 @@ Rectangle {
         Column {
           anchors.verticalCenter: parent.verticalCenter
 
-          Text {
+          BarText {
             text: row.modelData.name
             color: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: root.fontSize
           }
 
           // The application that provides an agent
-          Text {
+          BarText {
             visible: text !== ""
             width: rows.width - 80 // up to the button
             elide: Text.ElideRight
             text: row.modelData.provider ?? ""
             textFormat: Text.PlainText
             color: root.mutedColor
-            font.family: root.fontFamily
-            font.pixelSize: root.fontSize - 3
+            font.pixelSize: 13
           }
         }
 
-        Text {
+        BarText {
           x: 130
           y: row.modelData.provider ? 0 : (row.height - height) / 2 // next to the name
           text: root.busy === row.modelData.id ? "Waiting…" : root.stateNames[row.modelData.state] ?? "Unknown"
           color: row.modelData.state === "failed" ? root.failedColor
             : row.modelData.state === "active" ? root.accent : root.mutedColor
-          font.family: root.fontFamily
-          font.pixelSize: root.fontSize
         }
 
         Rectangle {
@@ -96,12 +89,10 @@ Rectangle {
           opacity: root.busy ? 0.4 : 1
           color: Qt.lighter(root.background, hover.hovered && !root.busy ? 1.8 : 1.4)
 
-          Text {
+          BarText {
             anchors.centerIn: parent
             text: row.running ? "Stop" : "Start"
             color: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: root.fontSize
           }
 
           HoverHandler {

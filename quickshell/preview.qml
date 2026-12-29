@@ -51,8 +51,6 @@ ShellRoot {
             audio: ({ muted: modelData })
             foreground: "#e6e8ee"
             mutedColor: "#8b91a3"
-            font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: 14
           }
         }
       }
@@ -82,8 +80,6 @@ ShellRoot {
           x: 12
           anchors.verticalCenter: parent.verticalCenter
           services: root.services
-          fontFamily: "JetBrainsMono Nerd Font"
-          fontSize: 14
           foreground: "#e6e8ee"
           mutedColor: "#8b91a3"
           accent: "#ff8cc6"
@@ -96,8 +92,6 @@ ShellRoot {
         y: 40
         services: root.services
         busy: ""
-        fontFamily: "JetBrainsMono Nerd Font"
-        fontSize: 14
         background: "#1e212a"
         foreground: "#e6e8ee"
         mutedColor: "#8b91a3"

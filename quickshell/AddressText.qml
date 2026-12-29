@@ -3,7 +3,7 @@
 import Quickshell
 import QtQuick
 
-Text {
+BarText {
   id: root
 
   required property string label

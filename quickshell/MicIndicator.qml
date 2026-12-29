@@ -1,7 +1,7 @@
 // Whether the microphone is on, for the bar. Click to mute.
 import QtQuick
 
-Text {
+BarText {
   id: mic
 
   // The microphone's PwNodeAudio, or null without a microphone

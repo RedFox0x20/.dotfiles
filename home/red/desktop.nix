@@ -87,6 +87,7 @@ in
     clipboard-menu
     screenshot
 
+    inter # the bar
     nerd-fonts.jetbrains-mono
     noto-fonts
     noto-fonts-cjk-sans

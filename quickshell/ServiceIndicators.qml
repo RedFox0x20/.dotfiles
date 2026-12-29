@@ -8,8 +8,6 @@ Row {
   id: root
 
   required property var services // see SystemStatus.qml
-  required property string fontFamily
-  required property int fontSize
   required property color foreground
   required property color mutedColor
   required property color accent
@@ -41,11 +39,9 @@ Row {
         border.color: root.mutedColor
       }
 
-      Text {
+      BarText {
         text: service.modelData.label
         color: service.running ? root.foreground : service.failed ? root.failedColor : root.mutedColor
-        font.family: root.fontFamily
-        font.pixelSize: root.fontSize
       }
 
       TapHandler {

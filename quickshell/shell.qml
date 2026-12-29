@@ -25,7 +25,7 @@ ShellRoot {
 
   // Look
   readonly property int barHeight: 32
-  readonly property int fontSize: 14
+  // Only for the power menu, which needs its icons. The bar uses BarText.qml.
   readonly property string fontFamily: "JetBrainsMono Nerd Font"
   // Matches the desktop background (misc.background_color in hypr/hyprland.lua)
   readonly property color barBackground: "#000000"
@@ -160,12 +160,6 @@ ShellRoot {
     else item.activate();
   }
 
-  component BarText: Text {
-    color: root.foreground
-    font.family: root.fontFamily
-    font.pixelSize: root.fontSize
-  }
-
   // One bar per monitor
   Variants {
     model: Quickshell.screens
@@ -223,7 +217,7 @@ ShellRoot {
               // Each monitor has 10 workspaces: 11 is the first of the second
               // monitor (workspacesPerMonitor in hypr/hyprland.lua)
               text: (workspace.modelData.id - 1) % 10 + 1
-              color: workspace.modelData.active ? root.background : root.muted
+              color: workspace.modelData.active ? root.background : root.foreground
             }
 
             MouseArea {
@@ -243,8 +237,6 @@ ShellRoot {
         anchors.leftMargin: 20
         anchors.verticalCenter: parent.verticalCenter
         services: status.services
-        fontFamily: root.fontFamily
-        fontSize: root.fontSize
         foreground: root.foreground
         mutedColor: root.muted
         accent: root.accent
@@ -275,8 +267,6 @@ ShellRoot {
           anchors.fill: parent
           services: status.services
           busy: status.busy
-          fontFamily: root.fontFamily
-          fontSize: root.fontSize
           background: root.background
           foreground: root.foreground
           mutedColor: root.muted
@@ -289,6 +279,7 @@ ShellRoot {
       // Clock
       BarText {
         anchors.centerIn: parent
+        color: root.foreground
         text: Qt.formatDateTime(clock.date, "ddd d MMM yy HH:mm")
       }
 
@@ -306,8 +297,6 @@ ShellRoot {
           foreground: root.foreground
           mutedColor: root.muted
           accent: root.accent
-          font.family: root.fontFamily
-          font.pixelSize: root.fontSize
         }
 
         AddressText {
@@ -317,8 +306,6 @@ ShellRoot {
           foreground: root.foreground
           mutedColor: root.muted
           accent: root.accent
-          font.family: root.fontFamily
-          font.pixelSize: root.fontSize
         }
 
         // Volume: scroll to change, click to mute
@@ -351,8 +338,6 @@ ShellRoot {
           audio: root.source?.audio ?? null
           foreground: root.foreground
           mutedColor: root.muted
-          font.family: root.fontFamily
-          font.pixelSize: root.fontSize
         }
 
         // Tray: left click goes to the app, right click opens its menu
