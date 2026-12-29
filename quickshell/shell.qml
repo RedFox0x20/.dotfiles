@@ -218,6 +218,7 @@ ShellRoot {
               // monitor (workspacesPerMonitor in hypr/hyprland.lua)
               text: (workspace.modelData.id - 1) % 10 + 1
               color: workspace.modelData.active ? root.background : root.foreground
+              font.weight: Font.DemiBold
             }
 
             MouseArea {
