@@ -9,7 +9,7 @@ ShellRoot {
   readonly property var services: [
     { id: "ssh", label: "SSH", name: "SSH server", state: "inactive" },
     { id: "vnc", label: "VNC", name: "VNC server", state: "failed" },
-    { id: "ssh-agent", label: "SSH agent", name: "SSH agent", state: "active", provider: "OpenSSH" },
+    { id: "ssh-agent", label: "SSH agent", name: "SSH agent", state: "active", provider: "Key Manager" },
     { id: "gpg-agent", label: "GPG agent", name: "GPG agent", state: "active", provider: "GnuPG (when needed)" }
   ]
 
