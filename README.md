@@ -45,7 +45,8 @@ disks, monitors, network and keys before using it elsewhere.
 
 - [Key Manager](https://github.com/RedFox0x20/KeyManager) is the agent for both SSH and GPG.
   Unlocked keys are forgotten after 4 hours, and when the screen locks.
-- SSH keys are declared in [home/red/keys.nix](home/red/keys.nix), and `setup-keys` creates them.
+- SSH keys, and the hosts that use them, are managed in Key Manager. It keeps the hosts in
+  `~/.ssh/keymanager.conf`.
 - GPG keys are managed in Key Manager, which also sets up git to sign commits with one. Until then,
   commits are not signed.
 - Private keys are never in this repository or in the Nix store.
@@ -93,8 +94,16 @@ partitions or formats disks.
     ~/.dotfiles/scripts/install.sh
 
 It checks that the disks match the configuration, and offers to detect the hardware again if they
-don't. After a reboot, run `setup-keys` and sign in to Tailscale with the command that the script
-shows. To sign commits, create or import a GPG key in Key Manager and choose it for git there.
+don't. After a reboot, sign in to Tailscale with the command that the script shows. To sign commits,
+create or import a GPG key in Key Manager and choose it for git there.
+
+For GitHub over SSH, create a key with a password, or import one, and add the host:
+
+    keymanager ssh generate id_github --algorithm ed25519
+    keymanager ssh config --file hosts add-host github.com \
+      User=git IdentityFile='~/.ssh/id_github' IdentitiesOnly=yes --save
+
+Then add the output of `keymanager ssh public id_github` to <https://github.com/settings/keys>.
 
 ## Daily use
 

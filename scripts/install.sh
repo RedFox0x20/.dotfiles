@@ -84,7 +84,7 @@ cat << 'EOF'
 
 Ready. Next:
   1. Reboot. The old system stays available in the boot menu.
-  2. Run: setup-keys
-  3. Run: tailscale up --operator=red --advertise-exit-node
-  4. To sign commits, create or import a GPG key in Key Manager and choose it for git
+  2. Run: tailscale up --operator=red --advertise-exit-node
+  3. To sign commits, create or import a GPG key in Key Manager and choose it for git
+  4. For GitHub over SSH, set up a key and the host (see Install in README.md)
 EOF
