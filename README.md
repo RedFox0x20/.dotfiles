@@ -78,6 +78,7 @@ The rest are in [hypr/hyprland.lua](hypr/hyprland.lua).
 | Super+S | Scratchpad; with Shift, move the window there |
 | Super+Shift+V | Clipboard history |
 | Print, Shift+Print | Screenshot of an area, or of the whole desktop |
+| Super+Shift+C | Pick a color from the screen and copy it |
 | Super+L, Super+Escape | Lock, power menu |
 | Super+B | Show or hide the bar |
 | Super+M | Mute the microphone |

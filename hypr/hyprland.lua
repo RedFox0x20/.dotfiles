@@ -343,6 +343,7 @@ hl.bind(mainMod .. " + N",         hl.dsp.exec_cmd("makoctl dismiss --all"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("clipboard-menu"))
 hl.bind("Print",                   hl.dsp.exec_cmd("screenshot area"))
 hl.bind("SHIFT + Print",           hl.dsp.exec_cmd("screenshot screen"))
+hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("hyprpicker -a")) -- pick a color and copy it
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
