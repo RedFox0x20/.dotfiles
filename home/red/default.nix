@@ -1,22 +1,36 @@
-{ config, pkgs, ... }:
+# The programs and settings of red, on every computer. Each program has its own file
+# in modules/home, so a computer that needs fewer can import those files instead.
+{ pkgs, ... }:
 
 {
   imports = [
     ./autostart.nix
-    ./desktop.nix
-    ./development.nix
-    ./gaming.nix
     ./keys.nix
-    ./services.nix
-    ./vnc.nix
+
+    ../../modules/home/bash.nix
+    ../../modules/home/claude-code.nix
+    ../../modules/home/clipboard.nix
+    ../../modules/home/direnv.nix
+    ../../modules/home/fonts.nix
+    ../../modules/home/gh.nix
+    ../../modules/home/hypridle.nix
+    ../../modules/home/hyprland.nix
+    ../../modules/home/hyprlauncher.nix
+    ../../modules/home/hyprlock.nix
+    ../../modules/home/kitty.nix
+    ../../modules/home/mako.nix
+    ../../modules/home/quickshell.nix
+    ../../modules/home/rust.nix
+    ../../modules/home/steam.nix
+    ../../modules/home/theme.nix
+    ../../modules/home/udiskie.nix
+    ../../modules/home/update-reminder.nix
+    ../../modules/home/vnc.nix
+    ../../modules/home/vscode.nix
   ];
 
   # DO NOT CHANGE -- the version this home was first set up with.
   home.stateVersion = "26.05";
-
-  # Where this repository is checked out. Files linked from here (see
-  # desktop.nix) can be edited without a rebuild.
-  _module.args.dotfiles = "${config.home.homeDirectory}/.dotfiles";
 
   home.sessionVariables.EDITOR = "vim";
 
@@ -30,26 +44,27 @@
     pulseaudio # pactl
     pulsemixer
 
+    # Files
+    kdePackages.dolphin
+    unzip
+
+    # Development
+    fd
+    jq
+    nodejs
+    python3
+    ripgrep
+
     # Processes
     psmisc
   ];
-
-  programs.bash = {
-    enable = true;
-    shellAliases = {
-      nr = "~/.dotfiles/scripts/rebuild.sh"; # apply system and home changes
-      nu = "nix flake update --flake ~/.dotfiles"; # update flake.lock only
-      update = "~/.dotfiles/scripts/update.sh"; # update, build, review, switch
-    };
-  };
-
-  programs.kitty = {
-    enable = true;
-    font.name = "JetBrainsMono Nerd Font";
-  };
 
   programs.brave.enable = true;
   programs.discord.enable = true;
   programs.htop.enable = true;
   programs.man.enable = true;
+
+  # Tray icons, shown by the Quickshell bar
+  services.blueman-applet.enable = true;
+  services.tailscale-systray.enable = true;
 }

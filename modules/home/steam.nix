@@ -1,4 +1,4 @@
-# Steam and GameMode themselves are enabled in hosts/nixos/default.nix.
+# The user side of Steam. The system side is in modules/nixos/steam.nix.
 { pkgs, ... }:
 
 let

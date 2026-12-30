@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Run by the rust-setup user service (home/red/development.nix).
+# Run by the rust-setup user service (modules/home/rust.nix).
 # Installs stable Rust if no toolchain has been chosen yet, and makes sure the
 # default toolchain has the sources rust-analyzer needs.
 if rustup default &> /dev/null; then

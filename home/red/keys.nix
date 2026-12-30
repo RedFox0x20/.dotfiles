@@ -58,7 +58,7 @@ let
   sshHostNames = lib.concatMap lib.attrNames sshHosts;
 
   # Unlocked keys are forgotten after this long, and whenever the screen locks
-  # (see services.nix).
+  # (see modules/home/hypridle.nix).
   unlockedSeconds = 4 * 60 * 60;
 
   setup-keys = pkgs.writeShellApplication {

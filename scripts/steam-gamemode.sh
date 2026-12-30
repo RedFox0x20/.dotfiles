@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Run by the steam-gamemode user service (home/red/gaming.nix).
+# Run by the steam-gamemode user service (modules/home/steam.nix).
 # Turns GameMode on for every game Steam starts. Steam runs each game under
 # "reaper SteamLaunch AppId=<id> -- <game>", which lives as long as the game.
 # GameMode turns itself off after the registered process exits.

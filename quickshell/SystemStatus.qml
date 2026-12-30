@@ -29,7 +29,7 @@ Scope {
 
   // system: a system service, so starting and stopping asks for the password
   // remember: stays off after a restart when stopped here. The file <id>.off
-  // keeps the unit from starting (home/red/vnc.nix, hosts/nixos/remote-access.nix).
+  // keeps the unit from starting (modules/home/vnc.nix, hosts/nixos/remote-access.nix).
   readonly property var units: [
     { id: "ssh", label: "SSH", name: "SSH server", unit: "sshd.service", system: true, remember: true },
     { id: "vnc", label: "VNC", name: "VNC server", unit: "w0vncserver.service", remember: true },

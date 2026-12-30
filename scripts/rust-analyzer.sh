@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Started by VS Code as its Rust language server (home/red/development.nix).
+# Started by VS Code as its Rust language server (modules/home/vscode.nix).
 # Runs rust-analyzer in the direnv environment of the open folder, so it sees
 # the compiler and libraries of a project's flake.
 #

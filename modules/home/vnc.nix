@@ -13,7 +13,7 @@
 # session starts by itself, locked (hosts/nixos/autologin.nix).
 #
 # Connect with TigerVNC or RealVNC Viewer to <Tailscale address>:5900, and log in
-# as red with the login password. The viewer shows the fingerprint of this machine's key;
+# as yourself with the login password. The viewer shows the fingerprint of this machine's key;
 # accept it only if it matches the one in: journalctl --user -u w0vncserver
 {
   config,
@@ -33,7 +33,7 @@ let
   });
 
   # Runs after someone logs in over VNC, to make sure there is a screen to share.
-  # Screens turn off again when idle (services.nix).
+  # Screens turn off again when idle (hypridle.nix).
   wake-screens = pkgs.writeShellApplication {
     name = "vnc-wake-screens";
     runtimeInputs = [
@@ -166,7 +166,13 @@ let
   };
 in
 {
-  systemd.user.services.w0vncserver = {
+  options.vnc.output = lib.mkOption {
+    type = lib.types.str;
+    example = "DP-1";
+    description = "The monitor to share, if it is connected.";
+  };
+
+  config.systemd.user.services.w0vncserver = {
     Unit = {
       Description = "TigerVNC server for the desktop session";
       PartOf = [ config.wayland.systemd.target ];
@@ -179,7 +185,7 @@ in
     # that checks the password.
     Service = {
       Environment = [
-        "W0VNCSERVER_OUTPUT=DP-1" # primaryMonitor in hypr/hyprland.lua
+        "W0VNCSERVER_OUTPUT=${config.vnc.output}"
         "W0VNCSERVER_START_COMMAND=${lib.getExe wake-screens}"
         "'W0VNCSERVER_SHARED_COMMAND=${lib.getExe workspaces} gather'"
         "W0VNCSERVER_STOP_COMMAND=${lib.getExe end-session}"
@@ -194,7 +200,7 @@ in
         "-RSAKey=%S/w0vncserver/rsa.pem"
         # A login name and password, instead of a VNC password of 8 characters
         "-RequireUsername"
-        "-PlainUsers=red"
+        "-PlainUsers=${config.home.username}"
         "-PAMService=tigervnc"
       ];
       ExecStopPost = lib.getExe end-session;

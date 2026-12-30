@@ -1,5 +1,5 @@
 # SSH, reachable from the local network and Tailscale, and VNC, from Tailscale
-# only. The VNC server runs in the desktop session (home/red/vnc.nix).
+# only. The VNC server runs in the desktop session (modules/home/vnc.nix).
 { lib, ... }:
 
 let

@@ -38,7 +38,7 @@ let
         hyprlock || true
         if ! locked; then
           rm -f "$XDG_RUNTIME_DIR/autologin"
-          # Skipped at login while that file existed (home/red/services.nix)
+          # Skipped at login while that file existed (modules/home/udiskie.nix)
           systemctl --user --no-block start udiskie.service
           exit 0
         fi

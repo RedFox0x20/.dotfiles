@@ -334,7 +334,8 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 
--- "clipboard-menu" and "screenshot" are defined in home/red/desktop.nix
+-- "clipboard-menu" and "screenshot" are defined in modules/home (clipboard.nix and
+-- hyprland.nix)
 hl.bind(mainMod .. " + B",         hl.dsp.exec_cmd("qs ipc call bar toggle")) -- show/hide the bar
 hl.bind(mainMod .. " + Escape",    hl.dsp.exec_cmd("qs ipc call powermenu toggle")) -- lock, sleep, log out, reboot, shut down
 hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("loginctl lock-session"))

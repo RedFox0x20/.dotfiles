@@ -1,15 +1,6 @@
 { lib, pkgs, ... }:
 
 let
-  rust-setup = pkgs.writeShellApplication {
-    name = "rust-setup";
-    runtimeInputs = [
-      pkgs.gnugrep
-      pkgs.rustup
-    ];
-    text = builtins.readFile ../../scripts/rust-setup.sh;
-  };
-
   rust-analyzer-direnv = pkgs.writeShellApplication {
     name = "rust-analyzer-direnv";
     runtimeInputs = [ pkgs.direnv ];
@@ -18,13 +9,15 @@ let
   };
 in
 {
+  imports = [ ./direnv.nix ];
+
   programs.vscode = {
     enable = true;
 
     # Startup options (~/.vscode/argv.json), read-only outside this repository
     argvSettings = {
       # VS Code doesn't recognise Hyprland as a desktop with a keyring, so name
-      # the one enabled in hosts/nixos
+      # the one enabled in modules/nixos/gnome-keyring.nix
       password-store = "gnome-libsecret";
 
       # Matches telemetry.telemetryLevel below. Without it, VS Code tries to add
@@ -68,56 +61,5 @@ in
         };
       };
     };
-  };
-
-  # Turn off usage metrics and error reports in Claude Code, also when it runs
-  # outside VS Code
-  home.sessionVariables = {
-    DISABLE_TELEMETRY = "1";
-    DISABLE_ERROR_REPORTING = "1";
-  };
-
-  home.packages = with pkgs; [
-    # Rust. rustup provides cargo and rustc; don't add those packages as well.
-    gcc # linker
-    pkg-config
-    rustup
-
-    fd
-    jq
-    nodejs
-    python3
-    ripgrep
-    unzip
-  ];
-  home.sessionPath = [ "$HOME/.cargo/bin" ];
-
-  # rustup comes without a compiler. This installs stable Rust if there is no
-  # toolchain yet, and adds the sources rust-analyzer needs to the default one.
-  # scripts/update.sh updates the toolchains; `rustup update` does only that.
-  systemd.user.services.rust-setup = {
-    Unit = {
-      Description = "Set up the Rust toolchain";
-      StartLimitIntervalSec = 0;
-    };
-    Service = {
-      # Not oneshot: a rebuild should not wait for the download
-      Type = "exec";
-      ExecStart = "${rust-setup}/bin/rust-setup";
-      # Retry until the network is up
-      Restart = "on-failure";
-      RestartSec = 60;
-    };
-    Install.WantedBy = [ "default.target" ];
-  };
-
-  programs.direnv = {
-    enable = true;
-    nix-direnv.enable = true;
-  };
-
-  programs.gh = {
-    enable = true;
-    settings.git_protocol = "ssh";
   };
 }

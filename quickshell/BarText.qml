@@ -1,4 +1,4 @@
-// Text in the bar and its panels. Inter is installed by home/red/desktop.nix.
+// Text in the bar and its panels. Inter is installed by modules/home/quickshell.nix.
 import QtQuick
 
 Text {

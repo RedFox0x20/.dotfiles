@@ -1,10 +1,4 @@
-{
-  config,
-  inputs,
-  lib,
-  pkgs,
-  ...
-}:
+{ inputs, pkgs, ... }:
 
 {
   imports = [
@@ -15,6 +9,16 @@
     ./remote-access.nix
     ./security.nix
     inputs.home-manager.nixosModules.home-manager
+
+    # Programs and services, shared between computers
+    ../../modules/nixos/bluetooth.nix
+    ../../modules/nixos/gnome-keyring.nix
+    ../../modules/nixos/greetd.nix
+    ../../modules/nixos/hyprland.nix
+    ../../modules/nixos/pipewire.nix
+    ../../modules/nixos/printing.nix
+    ../../modules/nixos/steam.nix
+    ../../modules/nixos/tailscale.nix
   ];
 
   # DO NOT CHANGE -- the NixOS version this machine was first installed with,
@@ -70,84 +74,23 @@
     modemmanager.enable = false;
   };
 
-  # Sign in once with `tailscale up`; the login is kept in /var/lib/tailscale.
-  services.tailscale = {
-    enable = true;
-    openFirewall = true;
-    useRoutingFeatures = "client";
-    extraSetFlags = [ "--operator=red" ];
-  };
-
   # Locale and keyboard layout
   time.timeZone = "Europe/London";
   i18n.defaultLocale = "en_GB.UTF-8";
   services.xserver.xkb.layout = "gb";
   console.keyMap = "uk";
 
-  # Printing, including network printers
-  services.printing.enable = true;
-  services.avahi = {
-    enable = true;
-    nssmdns4 = true;
-    openFirewall = true;
-  };
-
-  # Sound
-  services.pulseaudio.enable = false;
-  security.rtkit.enable = true;
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    alsa.support32Bit = true;
-    pulse.enable = true;
-  };
-
   # Devices
-  hardware.bluetooth.enable = true;
-  services.blueman.enable = true;
   services.udisks2.enable = true;
   services.fwupd.enable = true;
 
-  # Desktop session. UWSM starts graphical-session.target, which the user
-  # services in home/red depend on.
-  programs.hyprland = {
-    enable = true;
-    withUWSM = true;
-    xwayland.enable = true;
-  };
-  services.greetd = {
-    enable = true;
-    useTextGreeter = true;
-    settings.default_session = {
-      user = "greeter";
-      command = lib.concatStringsSep " " [
-        (lib.getExe pkgs.tuigreet)
-        "--time"
-        "--remember"
-        "--asterisks"
-        "--sessions ${config.services.displayManager.sessionData.desktops}/share/wayland-sessions"
-        "--cmd 'uwsm start -e -D Hyprland hyprland.desktop'"
-      ];
-    };
-  };
-
-  # System halves of programs that are configured in home/red
+  # System halves of programs that are configured in home/red or modules/home
   programs.dconf.enable = true; # GTK settings
-  # Lets hyprlock check the password. It also unlocks the keyring, which the
-  # automatic login can't do.
-  security.pam.services.hyprlock.enableGnomeKeyring = true;
   services.dbus.packages = [ pkgs.gcr_3 ]; # pinentry-gnome3 dialog
-  services.gnome.gnome-keyring.enable = true;
-  services.gnome.gcr-ssh-agent.enable = false; # home/red/keys.nix runs ssh-agent
-  security.pam.services.greetd.enableGnomeKeyring = true;
 
   # Lets programs built for other Linux distributions run. VS Code extensions
   # that update themselves, such as Claude Code, download such programs.
   programs.nix-ld.enable = true;
-
-  # Games
-  programs.steam.enable = true;
-  programs.gamemode.enable = true;
 
   # Users
   users.users.red = {
@@ -171,9 +114,12 @@
       exec ${pkgs.coreutils}/bin/mv -vT -- "$1" "$1.backup-$(${pkgs.coreutils}/bin/date +%Y%m%d-%H%M%S)"
     '';
     extraSpecialArgs = { inherit inputs; };
-    users.red = import ../../home/red;
+    users.red = {
+      imports = [ ../../home/red ];
+      vnc.output = "DP-1"; # primaryMonitor in hypr/hyprland.lua
+    };
   };
 
-  # User programs belong in home/red. vim stays here so root has an editor.
+  # User programs belong in home/red or modules/home. vim stays here so root has an editor.
   environment.systemPackages = [ pkgs.vim ];
 }
