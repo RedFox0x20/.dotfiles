@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Render part of the desktop shell (quickshell/) to a PNG, without showing a
-# window or touching the running bar.
+# Render part of the desktop shell (quickshell/) or hyprlauncher to a PNG, without
+# showing a window or touching the running bar or launcher.
 #
 # Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | mic | services]
 # SELECTED is the highlighted button, 0 to 4. "mic" shows the bar's microphone
 # indicator, on and muted. "services" shows the service indicators and panel, with
 # made-up states.
+#
+#        preview.sh OUTPUT.png launcher [QUERY [KEYS]]
+# Uses the configuration in this repository and a copy of your launch history.
+# KEYS are pressed after typing QUERY, for example "F2,Down".
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -15,12 +19,36 @@ case "${1:-}" in
 esac
 
 view="${2:-power-menu}"
-[[ "$view" == power-menu || "$view" == mic || "$view" == services ]] || die "unknown view '$view' (see --help)"
+[[ "$view" == power-menu || "$view" == mic || "$view" == services || "$view" == launcher ]] || die "unknown view '$view' (see --help)"
 
 output="$(realpath -- "$1")"
 runtime="$(mktemp -d)"
 trap 'rm -rf -- "$runtime"' EXIT
 rm -f -- "$output"
+
+if [[ "$view" == launcher ]]; then
+  launcher="$(nix build --no-link --print-out-paths "$repo#hyprlauncher-preview")"
+  files="$(nix build --no-link --print-out-paths \
+    "$repo#nixosConfigurations.nixos.config.home-manager.users.$USER.home-files")"
+  data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  mkdir -p "$runtime/data/hyprlauncher"
+  for name in applications icons; do
+    [[ ! -e "$data/$name" ]] || ln -s "$data/$name" "$runtime/data/$name"
+  done
+  [[ ! -e "$data/hyprlauncher/desktop.cache" ]] ||
+    cp -- "$data/hyprlauncher/desktop.cache" "$runtime/data/hyprlauncher/"
+
+  # Draws with the CPU
+  env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u DBUS_SESSION_BUS_ADDRESS \
+    XDG_RUNTIME_DIR="$runtime" XDG_CONFIG_HOME="$files/.config" XDG_DATA_HOME="$runtime/data" \
+    LIBGL_ALWAYS_SOFTWARE=1 __EGL_VENDOR_LIBRARY_FILENAMES=/run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json \
+    timeout 30 "$launcher/bin/hyprlauncher" --render "$output" --query "${3:-}" --keys "${4:-}" \
+    > "$runtime/log" 2>&1 || true
+
+  [[ -s "$output" ]] || { cat "$runtime/log" >&2; die "nothing was rendered"; }
+  echo "Saved $output"
+  exit
+fi
 
 # Without the display and session variables it can't reach the desktop
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u DBUS_SESSION_BUS_ADDRESS \

@@ -1,0 +1,418 @@
+Draw the launcher to a PNG, without a window or a connection to the desktop. Only for
+the build that scripts/preview.sh uses.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0b1248e..b973ec5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -32,7 +32,10 @@ pkg_check_modules(
+   hyprlang
+   fontconfig
+   libqalculate
+-  xkbcommon)
++  xkbcommon
++  cairo
++  egl
++  glesv2)
+ 
+ set(CMAKE_CXX_STANDARD 23)
+ add_compile_options(
+diff --git a/src/main.cpp b/src/main.cpp
+index b6fc606..6a1e602 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -10,6 +10,7 @@
+ #include "query/QueryProcessor.hpp"
+ #include "config/ConfigManager.hpp"
+ #include "i18n/Engine.hpp"
++#include "preview/Preview.hpp"
+ 
+ #include <iostream>
+ #include <chrono>
+@@ -68,6 +69,7 @@ int main(int argc, char** argv, char** envp) {
+     bool                     openByDefault = true, dmenuMode = false, toggle = false;
+     std::vector<std::string> explicitOptions;
+     std::string              selectedFinder = "";
++    Preview::SOptions        preview;
+ 
+     for (int i = 1; i < argc; ++i) {
+         std::string_view sv{argv[i]};
+@@ -107,6 +109,9 @@ int main(int argc, char** argv, char** envp) {
+             }
+             selectedFinder = argv[i + 1];
+             ++i;
++        } else if ((sv == "--render" || sv == "--query" || sv == "--keys") && i + 1 < argc) {
++            (sv == "--render" ? preview.file : sv == "--query" ? preview.query : preview.keys) = argv[i + 1];
++            ++i;
+         } else if (sv == "-t" || sv == "--toggle") {
+             toggle = true;
+         } else {
+@@ -118,6 +123,14 @@ int main(int argc, char** argv, char** envp) {
+     if (dmenuMode)
+         explicitOptions = parseExplicitFromStdin();
+ 
++    // This build never opens a window
++    if (preview.file.empty()) {
++        Debug::log(ERR, "Missing --render FILE");
++        return 1;
++    }
++    preview.options = explicitOptions;
++    return Preview::run(preview);
++
+     const auto WAYLAND_DISPLAY_ENV = getenv("WAYLAND_DISPLAY");
+     const auto WAYLAND_DISPLAY     = WAYLAND_DISPLAY_ENV ? std::string{WAYLAND_DISPLAY_ENV} : std::string{};
+ 
+diff --git a/src/preview/Preview.cpp b/src/preview/Preview.cpp
+new file mode 100644
+index 0000000..c097249
+--- /dev/null
++++ b/src/preview/Preview.cpp
+@@ -0,0 +1,219 @@
++#include "Preview.hpp"
++
++#include "../config/ConfigManager.hpp"
++#include "../finders/desktop/DesktopFinder.hpp"
++#include "../finders/font/FontFinder.hpp"
++#include "../finders/ipc/IPCFinder.hpp"
++#include "../finders/math/MathFinder.hpp"
++#include "../finders/unicode/UnicodeFinder.hpp"
++#include "../i18n/Engine.hpp"
++#include "../query/QueryProcessor.hpp"
++#include "../ui/UI.hpp"
++
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <GLES3/gl32.h>
++#include <cairo/cairo.h>
++#include <poll.h>
++#include <xkbcommon/xkbcommon.h>
++
++#include <chrono>
++#include <functional>
++#include <iostream>
++#include <map>
++#include <mutex>
++#include <thread>
++
++#include <hyprtoolkit/core/EmbeddedBackend.hpp>
++#include <hyprtoolkit/core/Timer.hpp>
++#include <hyprtoolkit/window/EmbeddedSurface.hpp>
++#include <hyprutils/string/ConstVarList.hpp>
++
++using namespace Hyprtoolkit;
++
++template <typename T>
++using ASP = Hyprutils::Memory::CAtomicSharedPointer<T>;
++
++class CPreviewLoop final : public IEventLoop {
++  public:
++    void addFd(int fd, std::function<void()>&& callback) override {
++        m_fds[fd] = std::move(callback);
++    }
++
++    void removeFd(int fd) override {
++        m_fds.erase(fd);
++    }
++
++    ASP<CTimer> addTimer(const TimerDuration& timeout, std::function<void(ASP<CTimer> self, void* data)> callback, void* data, bool force) override {
++        return m_timers.emplace_back(Hyprutils::Memory::makeAtomicShared<CTimer>(timeout, std::move(callback), data, force));
++    }
++
++    // Also called from the threads that search and load images
++    void addIdle(const std::function<void()>& callback) override {
++        std::lock_guard lock(m_mutex);
++        m_idles.emplace_back(callback);
++    }
++
++    void cancelPending() override {
++        std::lock_guard lock(m_mutex);
++        m_idles.clear();
++        m_timers.clear();
++    }
++
++    void enterLoop() override {
++        ;
++    }
++
++    void dispatch() {
++        for (const auto& [fd, callback] : std::map{m_fds}) {
++            pollfd p = {.fd = fd, .events = POLLIN};
++            if (poll(&p, 1, 0) > 0)
++                callback();
++        }
++
++        for (const auto& timer : std::vector{m_timers}) {
++            if (!timer->passed())
++                continue;
++            std::erase(m_timers, timer);
++            if (!timer->cancelled())
++                timer->call(timer);
++        }
++
++        std::vector<std::function<void()>> idles;
++        {
++            std::lock_guard lock(m_mutex);
++            idles.swap(m_idles);
++        }
++        for (const auto& idle : idles) {
++            idle();
++        }
++    }
++
++  private:
++    std::map<int, std::function<void()>> m_fds;
++    std::vector<ASP<CTimer>>             m_timers;
++    std::mutex                           m_mutex;
++    std::vector<std::function<void()>>   m_idles;
++};
++
++static bool createContext() {
++    const auto DISPLAY = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
++    if (DISPLAY == EGL_NO_DISPLAY || !eglInitialize(DISPLAY, nullptr, nullptr) || !eglBindAPI(EGL_OPENGL_ES_API))
++        return false;
++
++    const EGLint ATTRIBUTES[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2, EGL_NONE};
++    const auto   CONTEXT      = eglCreateContext(DISPLAY, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, ATTRIBUTES);
++    return CONTEXT != EGL_NO_CONTEXT && eglMakeCurrent(DISPLAY, EGL_NO_SURFACE, EGL_NO_SURFACE, CONTEXT);
++}
++
++static bool save(const std::string& file, int width, int height) {
++    std::vector<uint8_t> pixels(sc<size_t>(width) * height * 4);
++    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
++
++    // cairo wants BGRA
++    for (size_t i = 0; i < pixels.size(); i += 4) {
++        std::swap(pixels[i], pixels[i + 2]);
++    }
++
++    const auto SURFACE = cairo_image_surface_create_for_data(pixels.data(), CAIRO_FORMAT_ARGB32, width, height, width * 4);
++    const auto STATUS  = cairo_surface_write_to_png(SURFACE, file.c_str());
++    cairo_surface_destroy(SURFACE);
++    return STATUS == CAIRO_STATUS_SUCCESS;
++}
++
++// As in main()
++static void initLauncher(const std::vector<std::string>& options) {
++    g_desktopFinder = makeUnique<CDesktopFinder>();
++    g_unicodeFinder = makeUnique<CUnicodeFinder>();
++    g_mathFinder    = makeUnique<CMathFinder>();
++    g_ipcFinder     = makeUnique<CIPCFinder>();
++    g_fontFinder    = makeUnique<CFontFinder>();
++
++    g_desktopFinder->init();
++    g_unicodeFinder->init();
++    g_mathFinder->init();
++    g_ipcFinder->init();
++    g_fontFinder->init();
++
++    I18n::initEngine();
++
++    if (!options.empty()) {
++        g_ipcFinder->setData(options);
++        g_queryProcessor->overrideQueryProvider(g_ipcFinder.get());
++    }
++
++    g_configManager = makeUnique<CConfigManager>();
++    g_configManager->parse();
++}
++
++int Preview::run(const SOptions& options) {
++    initLauncher(options.options);
++
++    if (!createContext()) {
++        std::cerr << "No offscreen OpenGL context\n";
++        return 1;
++    }
++
++    IEmbeddedBackend::SCreationData data;
++    const auto                      LOOP = makeShared<CPreviewLoop>();
++    data.eventLoop                       = LOOP;
++    const auto EMBEDDED                  = IEmbeddedBackend::create(data);
++    backend                              = EMBEDDED;
++
++    static auto PWINDOWSIZE = Hyprlang::CSimpleConfigValue<Hyprlang::VEC2>(g_configManager->m_config.get(), "ui:window_size");
++    const int   WIDTH = (*PWINDOWSIZE).x, HEIGHT = (*PWINDOWSIZE).y;
++
++    GLuint      framebuffer = 0, texture = 0;
++    glGenTextures(1, &texture);
++    glBindTexture(GL_TEXTURE_2D, texture);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, WIDTH, HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
++    glGenFramebuffers(1, &framebuffer);
++    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
++
++    const auto SURFACE = EMBEDDED->createSurface();
++    SURFACE->resize({WIDTH, HEIGHT}, {WIDTH, HEIGHT}, 1.F);
++
++    g_ui = makeUnique<CUI>(true);
++    SURFACE->rootElement()->addChild(g_ui->m_background);
++
++    const auto DRAW_FOR = [&](std::chrono::milliseconds time) {
++        for (const auto END = std::chrono::steady_clock::now() + time; std::chrono::steady_clock::now() < END;) {
++            LOOP->dispatch();
++            SURFACE->render(0);
++            std::this_thread::sleep_for(std::chrono::milliseconds(10));
++        }
++    };
++
++    const auto PRESS = [&](uint32_t sym, const std::string& utf8) {
++        const Input::SKeyboardKeyEvent EVENT = {.xkbKeysym = sym, .utf8 = utf8};
++        // the launcher first, as in a window
++        g_ui->onKey(EVENT);
++        SURFACE->keyboardKey(EVENT);
++        DRAW_FOR(std::chrono::milliseconds(100));
++    };
++
++    g_ui->run();
++    DRAW_FOR(std::chrono::milliseconds(300));
++
++    for (const char c : options.query) {
++        PRESS(xkb_utf32_to_keysym(c), std::string{c});
++    }
++
++    for (const auto& key : Hyprutils::String::CConstVarList(options.keys, 0, ',', true)) {
++        const auto SYM = xkb_keysym_from_name(std::string{key}.c_str(), XKB_KEYSYM_NO_FLAGS);
++        // these would start the app, or close the launcher
++        if (SYM == XKB_KEY_NoSymbol || SYM == XKB_KEY_Return || SYM == XKB_KEY_KP_Enter || SYM == XKB_KEY_Escape) {
++            std::cerr << "Can't press \"" << key << "\"\n";
++            return 1;
++        }
++        PRESS(SYM, SYM == XKB_KEY_BackSpace ? "\b" : "");
++    }
++
++    DRAW_FOR(std::chrono::milliseconds(700));
++
++    const bool SAVED = save(options.file, WIDTH, HEIGHT);
++    std::cout.flush();
++    // skips the destructors, which expect the launcher's own loop
++    std::_Exit(SAVED ? 0 : 1);
++}
+diff --git a/src/preview/Preview.hpp b/src/preview/Preview.hpp
+new file mode 100644
+index 0000000..f91b08d
+--- /dev/null
++++ b/src/preview/Preview.hpp
+@@ -0,0 +1,26 @@
++#pragma once
++
++#include <string>
++#include <vector>
++
++#include <hyprtoolkit/core/Backend.hpp>
++
++#include "../helpers/Memory.hpp"
++
++/*
++    Draws the launcher to a PNG, without a window or a connection to a compositor.
++    Only in the build for scripts/preview.sh.
++*/
++namespace Preview {
++    struct SOptions {
++        std::string              file;
++        std::string              query;
++        std::string              keys;    // names of keys to press after the query, separated by commas
++        std::vector<std::string> options; // to pick from, as in dmenu mode
++    };
++
++    // Used by the UI instead of a window on the desktop
++    inline SP<Hyprtoolkit::IBackend> backend;
++
++    int                              run(const SOptions& options);
++};
+diff --git a/src/ui/UI.cpp b/src/ui/UI.cpp
+index 6d6c842..23b4f52 100644
+--- a/src/ui/UI.cpp
++++ b/src/ui/UI.cpp
+@@ -7,6 +7,7 @@
+ #include "../helpers/Log.hpp"
+ #include "../config/ConfigManager.hpp"
+ #include "../i18n/Engine.hpp"
++#include "../preview/Preview.hpp"
+ 
+ #include <hyprutils/string/String.hpp>
+ #include <xkbcommon/xkbcommon-keysyms.h>
+@@ -22,7 +23,7 @@ CUI::CUI(bool open) : m_openByDefault(open) {
+     static auto PGRABFOCUS  = Hyprlang::CSimpleConfigValue<Hyprlang::INT>(g_configManager->m_config.get(), "general:grab_focus");
+     static auto PWINDOWSIZE = Hyprlang::CSimpleConfigValue<Hyprlang::VEC2>(g_configManager->m_config.get(), "ui:window_size");
+ 
+-    m_backend = Hyprtoolkit::IBackend::create();
++    m_backend = Preview::backend ? Preview::backend : Hyprtoolkit::IBackend::create();
+ 
+     m_background = Hyprtoolkit::CRectangleBuilder::begin()
+                        ->color([this] { return m_backend->getPalette()->m_colors.background; })
+@@ -67,6 +68,12 @@ CUI::CUI(bool open) : m_openByDefault(open) {
+ 
+     m_scrollArea->addChild(m_resultsLayout);
+ 
++    createFilters();
++    createHome();
++
++    if (Preview::backend)
++        return;
++
+     //
+     m_window = Hyprtoolkit::CWindowBuilder::begin()
+                    ->appClass("hyprlauncher")
+@@ -81,9 +88,6 @@ CUI::CUI(bool open) : m_openByDefault(open) {
+     m_window->m_rootElement->addChild(m_background);
+ 
+     m_window->m_events.keyboardKey.listenStatic([this](Hyprtoolkit::Input::SKeyboardKeyEvent e) { onKey(e); });
+-
+-    createFilters();
+-    createHome();
+ }
+ 
+ CUI::~CUI() = default;
+@@ -274,7 +278,7 @@ void CUI::run() {
+     if (m_openByDefault)
+         setWindowOpen(true);
+ 
+-    if (g_serverIPCSocket->m_socket) {
++    if (g_serverIPCSocket && g_serverIPCSocket->m_socket) {
+         m_backend->addFd(g_serverIPCSocket->m_socket->extractLoopFD(), [] {
+             Debug::log(TRACE, "got an ipc event");
+             g_serverIPCSocket->m_socket->dispatchEvents(false);
+@@ -304,7 +308,8 @@ void CUI::setWindowOpen(bool open) {
+ 
+         updateResults({}, g_queryProcessor->emptyView());
+ 
+-        m_window->open();
++        if (m_window)
++            m_window->open();
+ 
+         m_inputBox->focus();
+ 
+@@ -316,7 +321,8 @@ void CUI::setWindowOpen(bool open) {
+         g_queryProcessor->overrideQueryProvider(nullptr);
+     }
+ 
+-    g_serverIPCSocket->sendOpenState(open);
++    if (g_serverIPCSocket)
++        g_serverIPCSocket->sendOpenState(open);
+ }
+ 
+ void CUI::onSelected() {
+diff --git a/src/ui/UI.hpp b/src/ui/UI.hpp
+index 6c3e14a..715c1b3 100644
+--- a/src/ui/UI.hpp
++++ b/src/ui/UI.hpp
+@@ -19,6 +19,11 @@
+ 
+ #include <array>
+ 
++namespace Preview {
++    struct SOptions;
++    int run(const SOptions& options);
++};
++
+ class CResultButton;
+ 
+ enum eResultsView : uint8_t {
+@@ -95,6 +100,7 @@ class CUI {
+     size_t                                m_activeElementId = 0;
+ 
+     friend class CQueryProcessor;
++    friend int Preview::run(const Preview::SOptions& options);
+     friend class CResultButton;
+ };
+ 

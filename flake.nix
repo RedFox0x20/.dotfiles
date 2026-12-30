@@ -24,6 +24,11 @@
         modules = [ ./hosts/nixos ];
       };
 
+      # For scripts/preview.sh
+      packages.x86_64-linux.hyprlauncher-preview =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/hyprlauncher.nix
+          { preview = true; };
+
       formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixfmt-tree;
     };
 }
