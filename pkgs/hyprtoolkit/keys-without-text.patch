@@ -1,6 +1,6 @@
 Pass on keys that have no text, such as F1 to F12, Home and End. Without this, only
 the arrow keys and keys with text arrive, and F1 to F3 can't switch the filters of
-hyprlauncher (hyprlauncher-home.patch).
+hyprlauncher (pkgs/hyprlauncher/home.patch).
 
 --- a/src/core/platforms/WaylandPlatform.cpp
 +++ b/src/core/platforms/WaylandPlatform.cpp

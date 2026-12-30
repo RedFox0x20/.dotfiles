@@ -13,8 +13,8 @@
 (hyprlauncher.override {
   hyprtoolkit = hyprtoolkit.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
-      ./hyprtoolkit-textbox-padding.patch
-      ./hyprtoolkit-keys-without-text.patch
+      ../hyprtoolkit/textbox-padding.patch
+      ../hyprtoolkit/keys-without-text.patch
     ];
   });
 }).overrideAttrs
@@ -22,10 +22,10 @@
     patches =
       (old.patches or [ ])
       ++ [
-        ./hyprlauncher-spacing.patch
-        ./hyprlauncher-home.patch
+        ./spacing.patch
+        ./home.patch
       ]
-      ++ lib.optional preview ./hyprlauncher-preview.patch;
+      ++ lib.optional preview ./preview.patch;
     buildInputs =
       old.buildInputs
       ++ lib.optionals preview [

@@ -26,9 +26,9 @@
 let
   tigervnc = pkgs.tigervnc.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
-      ../../pkgs/tigervnc-pointer-output.patch
-      ../../pkgs/tigervnc-changing-screens.patch
-      ../../pkgs/tigervnc-lost-connection.patch
+      ../../pkgs/tigervnc/pointer-output.patch
+      ../../pkgs/tigervnc/changing-screens.patch
+      ../../pkgs/tigervnc/lost-connection.patch
     ];
   });
 

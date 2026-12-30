@@ -8,7 +8,7 @@
 }:
 
 let
-  hyprlauncher = pkgs.callPackage ../../pkgs/hyprlauncher.nix { };
+  hyprlauncher = pkgs.callPackage ../../pkgs/hyprlauncher { };
 
   screenshot = pkgs.writeShellApplication {
     name = "screenshot";
