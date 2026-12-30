@@ -1,6 +1,7 @@
 With general:show_apps_on_open, open on two columns: the recently used apps and the
 commonly used ones, from the history hyprlauncher already keeps. Add filters for the
-kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
+kind of app: F1 to F3, or a click. The one for Steam games is only there with Steam
+installed. Also keep the space for a missing icon.
 
 --- a/src/finders/Cache.cpp
 +++ b/src/finders/Cache.cpp
@@ -94,7 +95,26 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
  
      uint32_t                 m_frequency = 0;
  };
-@@ -390,6 +391,10 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+@@ -227,6 +228,7 @@ void CDesktopFinder::recache() {
+     m_desktopEntryPaths.clear();
+     m_desktopEntryCache.clear();
+     m_desktopEntryCacheGeneric.clear();
++    m_steamInstalled = false;
+ 
+     std::unordered_set<std::string>                                                 desktopFileIds;
+     std::unordered_set<std::filesystem::path>                                       directories;
+@@ -379,6 +381,10 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+ 
+     auto pathStem = path.stem().string();
+ 
++    // the second is the Flatpak
++    if (pathStem == "steam" || pathStem == "com.valvesoftware.Steam")
++        m_steamInstalled = true;
++
+     if (path.string().starts_with("/home")) {
+         // home paths should override system ones
+         std::erase_if(m_desktopEntryCache, [&pathStem](const auto& e) { return e->m_stem == pathStem; });
+@@ -390,6 +396,10 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
      e->m_name      = NAME;
      e->m_stem      = std::move(pathStem);
      e->m_terminal  = TERMINAL;
@@ -105,7 +125,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
      e->m_frequency = m_entryFrequencyCache->getCachedEntry(e->m_name);
  
      // create fuzzable strings. Read: name, generic name, but also keywords.
-@@ -412,48 +417,80 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+@@ -412,48 +422,84 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
      Debug::log(TRACE, "desktop: cached {} with icon {} and exec line of \"{}\"", NAME, ICON, EXEC);
  }
  
@@ -148,28 +168,31 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 -                .hasIcon = true,
 -            });
 -        }
++bool CDesktopFinder::steamInstalled() {
++    return m_steamInstalled;
++}
++
 +std::vector<SP<IFinderResult>> CDesktopFinder::shownEntries() {
 +    auto entries = m_desktopEntryCacheGeneric;
 +    std::erase_if(entries, [this](const auto& e) { return !sourceShown(reinterpretPointerCast<CDesktopEntry>(e)->m_source); });
 +    return entries;
 +}
- 
--        return results;
++
 +std::vector<SFinderResult> CDesktopFinder::getHomeResults() {
 +    // The history has names, so the first app with a name stands for it
 +    std::unordered_map<std::string, SP<CDesktopEntry>> byName;
 +    for (const auto& e : shownEntries()) {
 +        byName.try_emplace(e->name(), reinterpretPointerCast<CDesktopEntry>(e));
-     }
++    }
  
--    auto fuzzed = Fuzzy::getNResults(m_desktopEntryCacheGeneric, query, MAX_RESULTS_PER_FINDER);
+-        return results;
 +    std::vector<SP<CDesktopEntry>> used;
 +    for (const auto& name : m_entryFrequencyCache->recentEntries()) {
 +        if (const auto it = byName.find(name); it != byName.end())
 +            used.emplace_back(it->second);
-+    }
+     }
  
--    results.reserve(fuzzed.size());
+-    auto fuzzed = Fuzzy::getNResults(m_desktopEntryCacheGeneric, query, MAX_RESULTS_PER_FINDER);
 +    const size_t               COUNT = std::min(used.size(), MAX_RESULTS_PER_FINDER);
 +    std::vector<SFinderResult> results;
 +    results.reserve(COUNT * 2);
@@ -199,7 +222,8 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 +        found = std::move(entries);
 +    } else
 +        found = Fuzzy::getNResults(entries, query, MAX_RESULTS_PER_FINDER);
-+
+ 
+-    results.reserve(fuzzed.size());
 +    std::vector<SFinderResult> results;
 +    results.reserve(found.size());
  
@@ -234,15 +258,15 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 +// What an app is, for the filters
 +enum eAppSource : uint8_t {
 +    APP_SOURCE_APPS = 0,
-+    APP_SOURCE_STEAM,
 +    APP_SOURCE_TERMINAL,
++    APP_SOURCE_STEAM, // last, as its filter is only there with Steam installed
 +    APP_SOURCE_COUNT,
 +};
 +
  class CDesktopEntry;
  class CEntryCache;
  
-@@ -18,6 +28,12 @@ class CDesktopFinder : public IFinder {
+@@ -18,6 +28,15 @@ class CDesktopFinder : public IFinder {
      virtual std::vector<SFinderResult> getResultsForQuery(const std::string& query);
      virtual void                       init();
  
@@ -252,14 +276,18 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 +    void                               setSourceShown(eAppSource source, bool shown);
 +    bool                               sourceShown(eAppSource source);
 +
++    // Whether Steam itself has a desktop entry
++    bool                               steamInstalled();
++
      Hyprutils::OS::CFileDescriptor     m_inotifyFd;
  
      void                               onInotifyEvent();
-@@ -33,8 +49,11 @@ class CDesktopFinder : public IFinder {
+@@ -33,8 +52,12 @@ class CDesktopFinder : public IFinder {
  
      std::vector<std::filesystem::path>                       m_envPaths;
  
-+    std::array<std::atomic<bool>, APP_SOURCE_COUNT>          m_sourceHidden = {};
++    std::array<std::atomic<bool>, APP_SOURCE_COUNT>          m_sourceHidden   = {};
++    bool                                                     m_steamInstalled = false;
 +
      UP<CEntryCache>                                          m_entryFrequencyCache;
  
@@ -449,7 +477,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
  
      m_background->addChild(m_layout);
  
-@@ -78,27 +80,186 @@ CUI::CUI(bool open) : m_openByDefault(open) {
+@@ -78,27 +80,201 @@ CUI::CUI(bool open) : m_openByDefault(open) {
  
      m_window->m_rootElement->addChild(m_background);
  
@@ -479,7 +507,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
  CUI::~CUI() = default;
  
 +void CUI::createFilters() {
-+    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F1  Apps", "F2  Steam games", "F3  Terminal apps"};
++    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F1  Apps", "F2  Terminal apps", "F3  Steam games"};
 +
 +    m_filtersLayout = Hyprtoolkit::CRowLayoutBuilder::begin()
 +                          ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, FILTERS_HEIGHT}})
@@ -507,7 +535,9 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 +        });
 +
 +        filter.background->addChild(filter.label);
-+        m_filtersLayout->addChild(filter.background);
++        // setWindowOpen adds the one for Steam
++        if (i != APP_SOURCE_STEAM)
++            m_filtersLayout->addChild(filter.background);
 +        setFilter(sc<eAppSource>(i), true);
 +    }
 +}
@@ -595,8 +625,21 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 +        ->commence();
 +}
 +
++void CUI::setSteamFilterAdded(bool added) {
++    if (added == m_steamFilterAdded)
++        return;
++
++    m_steamFilterAdded = added;
++
++    const auto& BACKGROUND = m_filters.at(APP_SOURCE_STEAM).background;
++    if (added)
++        m_filtersLayout->addChild(BACKGROUND);
++    else
++        m_filtersLayout->removeChild(BACKGROUND);
++}
++
 +void CUI::toggleFilter(eAppSource source) {
-+    if (m_view == RESULTS_VIEW_PLAIN)
++    if (m_view == RESULTS_VIEW_PLAIN || (source == APP_SOURCE_STEAM && !m_steamFilterAdded))
 +        return;
 +
 +    setFilter(source, !g_desktopFinder->sourceShown(source));
@@ -653,7 +696,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
  void CUI::run() {
      m_resultButtons.reserve(MAX_RESULTS_IN_LAUNCHER);
      for (size_t i = 0; i < MAX_RESULTS_IN_LAUNCHER; ++i) {
-@@ -107,6 +268,12 @@ void CUI::run() {
+@@ -107,6 +283,12 @@ void CUI::run() {
          m_resultsLayout->addChild(b->m_background);
      }
  
@@ -666,7 +709,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
      if (m_openByDefault)
          setWindowOpen(true);
  
-@@ -133,7 +300,12 @@ void CUI::setWindowOpen(bool open) {
+@@ -133,7 +315,15 @@ void CUI::setWindowOpen(bool open) {
          m_activateOnQuery = false;
          m_inputBox->rebuild()->defaultText("")->commence();
  
@@ -676,11 +719,14 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 +            setFilter(sc<eAppSource>(i), true);
 +        }
 +
++        // Steam can be installed or removed while the launcher runs
++        setSteamFilterAdded(g_desktopFinder->steamInstalled());
++
 +        updateResults({}, g_queryProcessor->emptyView());
  
          m_window->open();
  
-@@ -177,7 +349,25 @@ bool CUI::windowOpen() {
+@@ -177,7 +367,25 @@ bool CUI::windowOpen() {
      return m_open;
  }
  
@@ -707,7 +753,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
      const bool ACTIVATE_ON_QUERY = m_activateOnQuery;
      m_queryPending               = false;
      m_activateOnQuery            = false;
-@@ -185,11 +375,22 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
+@@ -185,11 +393,22 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
  
      m_activeElementId = 0;
  
@@ -735,7 +781,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
      }
  
      updateActive();
-@@ -198,19 +399,27 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
+@@ -198,19 +417,27 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
  }
  
  void CUI::updateActive() {
@@ -792,7 +838,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
  class CUI {
    public:
      CUI(bool open);
-@@ -28,14 +37,32 @@ class CUI {
+@@ -28,14 +37,33 @@ class CUI {
      bool windowOpen();
  
      // WARNING: has to be called from within the main thread. NOT thread safe!!
@@ -820,18 +866,20 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 +    void                                  createHome();
 +    void                                  setView(eResultsView view);
 +    void                                  setFilter(eAppSource source, bool shown);
++    void                                  setSteamFilterAdded(bool added);
 +    void                                  toggleFilter(eAppSource source);
 +    void                                  moveActive(int rows);
 +    void                                  switchColumn(bool right);
      void                                  scheduleQueryUpdate(const std::string& query);
  
      SP<Hyprtoolkit::IBackend>             m_backend;
-@@ -48,6 +75,16 @@ class CUI {
+@@ -48,6 +76,17 @@ class CUI {
      SP<Hyprtoolkit::CScrollAreaElement>   m_scrollArea;
      SP<Hyprtoolkit::CColumnLayoutElement> m_resultsLayout;
  
 +    SP<Hyprtoolkit::CRowLayoutElement>    m_filtersLayout;
 +    std::array<SFilter, APP_SOURCE_COUNT> m_filters;
++    bool                                  m_steamFilterAdded = false;
 +
 +    SP<Hyprtoolkit::CRowLayoutElement>    m_homeLayout;
 +    std::array<SColumn, 2>                m_homeColumns;

@@ -38,9 +38,16 @@ This needs `show_apps_on_open = 1`, which is set in
 
 | Key | Kind | Recognised by |
 |---|---|---|
-| F1 | Apps | Everything else |
-| F2 | Steam games | A `steam://rungameid/` address in the command |
+| F2 | Apps | Everything else |
 | F3 | Terminal apps | `Terminal=true` in the desktop entry |
+| F4 | Steam games | A `steam://rungameid/` address in the command |
+
+These are the keys with all patches applied. With `home.patch` alone they are F1 to F3, as
+`all-apps.patch` takes F1.
+
+The Steam filter is only there if Steam is installed, which means that `steam.desktop` or
+`com.valvesoftware.Steam.desktop` (the Flatpak) is among the desktop entries. This is checked each time
+the launcher opens.
 
 They apply to the home view and to searches for apps, and are all on again each time the launcher
 opens. Other lists, such as the clipboard menu, don't have them.
@@ -50,8 +57,8 @@ history has a lock, because two threads now use it at once.
 
 ### 3. [all-apps.patch](../pkgs/hyprlauncher/all-apps.patch)
 
-Adds a list of every app by name, opened with F4 or the button to the right of the filters. It follows
-the filters, and is not limited to 50 results as a search is. Pressing F4 during a search clears the
+Adds a list of every app by name, opened with F1 or the button to the left of the filters. It follows
+the filters, and is not limited to 50 results as a search is. Pressing F1 during a search clears the
 search and shows the list. Page Up and Page Down now move by a page, in every view.
 
 ### 4. [preview.patch](../pkgs/hyprlauncher/preview.patch)
@@ -62,7 +69,7 @@ disturbing the session:
 
     scripts/preview.sh launcher.png launcher            # the home view
     scripts/preview.sh launcher.png launcher fire       # after typing "fire"
-    scripts/preview.sh launcher.png launcher "" F4,Down # after pressing keys
+    scripts/preview.sh launcher.png launcher "" F1,Down # after pressing keys
 
 It adds the options `--render`, `--query` and `--keys`, and draws with hyprtoolkit's embedded mode. It
 refuses Return and Escape, which would start an app or close the launcher. The script gives it a copy
@@ -75,7 +82,7 @@ Only the copy that hyprlauncher uses has these patches.
 - **[textbox-padding.patch](../pkgs/hyprtoolkit/textbox-padding.patch)** adds space around the text in
   the search box, so that it lines up with the icons below.
 - **[keys-without-text.patch](../pkgs/hyprtoolkit/keys-without-text.patch)** passes on keys that don't
-  type anything, such as F1 to F12, Home and End. The original drops them, so the filter keys and F4
+  type anything, such as F1 to F12, Home and End. The original drops them, so the filter keys and F1
   would do nothing. The preview sends keys to the launcher directly, so it does not test this patch.
 
 ## TigerVNC

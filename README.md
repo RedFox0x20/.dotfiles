@@ -15,7 +15,7 @@ disks, monitors, network and keys before using it elsewhere.
 |---|---|
 | Window manager | Hyprland, started through UWSM and configured in Lua |
 | Bar, power menu, screenshots | [Quickshell](https://quickshell.org), written for this setup |
-| App launcher | hyprlauncher, patched with a home view, filters, a list of all apps (F4) and more spacing |
+| App launcher | hyprlauncher, patched with a home view, filters, a list of all apps (F1) and more spacing |
 | Lock and idle | hyprlock and hypridle: locks after 10 minutes, then turns the screens off |
 | Login | greetd with tuigreet |
 | Notifications | mako |

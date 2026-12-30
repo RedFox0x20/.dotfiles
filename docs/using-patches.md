@@ -16,7 +16,7 @@ Patches for the same program apply in the order below.
 |---|---|
 | `hyprlauncher/spacing.patch` | Nothing |
 | `hyprlauncher/home.patch` | `spacing.patch`, and `hyprtoolkit/keys-without-text.patch` for the F1 to F3 keys |
-| `hyprlauncher/all-apps.patch` | `spacing.patch` and `home.patch`, and `hyprtoolkit/keys-without-text.patch` for F4 and the page keys |
+| `hyprlauncher/all-apps.patch` | `spacing.patch` and `home.patch`, and `hyprtoolkit/keys-without-text.patch` for F1 and the page keys |
 | `hyprtoolkit/textbox-padding.patch` | Nothing |
 | `hyprtoolkit/keys-without-text.patch` | Nothing |
 | `tigervnc/pointer-output.patch` | Nothing |

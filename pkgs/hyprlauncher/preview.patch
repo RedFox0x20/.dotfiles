@@ -320,7 +320,7 @@ index 0000000..f91b08d
 +    int                              run(const SOptions& options);
 +};
 diff --git a/src/ui/UI.cpp b/src/ui/UI.cpp
-index 6d6c842..23b4f52 100644
+index be9d687..92def0c 100644
 --- a/src/ui/UI.cpp
 +++ b/src/ui/UI.cpp
 @@ -7,6 +7,7 @@
@@ -363,7 +363,7 @@ index 6d6c842..23b4f52 100644
  }
  
  CUI::~CUI() = default;
-@@ -274,7 +278,7 @@ void CUI::run() {
+@@ -338,7 +342,7 @@ void CUI::run() {
      if (m_openByDefault)
          setWindowOpen(true);
  
@@ -372,7 +372,7 @@ index 6d6c842..23b4f52 100644
          m_backend->addFd(g_serverIPCSocket->m_socket->extractLoopFD(), [] {
              Debug::log(TRACE, "got an ipc event");
              g_serverIPCSocket->m_socket->dispatchEvents(false);
-@@ -304,7 +308,8 @@ void CUI::setWindowOpen(bool open) {
+@@ -373,7 +377,8 @@ void CUI::setWindowOpen(bool open) {
  
          updateResults({}, g_queryProcessor->emptyView());
  
@@ -382,7 +382,7 @@ index 6d6c842..23b4f52 100644
  
          m_inputBox->focus();
  
-@@ -316,7 +321,8 @@ void CUI::setWindowOpen(bool open) {
+@@ -385,7 +390,8 @@ void CUI::setWindowOpen(bool open) {
          g_queryProcessor->overrideQueryProvider(nullptr);
      }
  
@@ -393,12 +393,12 @@ index 6d6c842..23b4f52 100644
  
  void CUI::onSelected() {
 diff --git a/src/ui/UI.hpp b/src/ui/UI.hpp
-index 6c3e14a..715c1b3 100644
+index 6e0c3e6..0599fc7 100644
 --- a/src/ui/UI.hpp
 +++ b/src/ui/UI.hpp
-@@ -19,6 +19,11 @@
- 
+@@ -20,6 +20,11 @@
  #include <array>
+ #include <functional>
  
 +namespace Preview {
 +    struct SOptions;
@@ -408,7 +408,7 @@ index 6c3e14a..715c1b3 100644
  class CResultButton;
  
  enum eResultsView : uint8_t {
-@@ -95,6 +100,7 @@ class CUI {
+@@ -104,6 +109,7 @@ class CUI {
      size_t                                m_activeElementId = 0;
  
      friend class CQueryProcessor;
