@@ -43,7 +43,7 @@
   # nofail lets the machine boot without these drives.
   fileSystems."/steam".options = [ "nofail" ];
   # The 2 TB hard drive. It has no partitions.
-  fileSystems."/mnt/sda" = {
+  fileSystems."/hdd" = {
     device = "/dev/disk/by-uuid/82e1ebe9-82d0-42f6-8a36-861e288d12d5";
     fsType = "ext4";
     options = [ "nofail" ];
