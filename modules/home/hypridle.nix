@@ -15,16 +15,16 @@ let
     runtimeInputs = with pkgs; [
       coreutils
       gnupg
-      openssh
       procps
     ];
     text = ''
-      # Forget unlocked keys. In the background, so nothing can delay the lock.
-      (
-        export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/${config.services.ssh-agent.socket}"
-        timeout 5 ssh-add -q -D || true
-        timeout 5 gpgconf --reload gpg-agent || true
-      ) &> /dev/null &
+      # The agent of Key Manager forgets its keys by itself when the session is
+      # locked, but not those of the agent of GnuPG behind it (home/red/keys.nix).
+      # In the background, so nothing can delay the lock.
+      gnupg_socket="$XDG_RUNTIME_DIR/keymanager/gnupg/S.gpg-agent"
+      if [[ -S "$gnupg_socket" ]]; then
+        timeout 5 gpg-connect-agent -S "$gnupg_socket" RELOADAGENT /bye &> /dev/null &
+      fi
 
       if ! pgrep -u "$UID" -x hyprlock > /dev/null; then
         exec ${lib.getExe config.programs.hyprlock.package}

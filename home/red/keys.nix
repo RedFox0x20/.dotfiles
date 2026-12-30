@@ -138,34 +138,39 @@ in
     SSH_ASKPASS = lib.getExe ssh-askpass;
     SSH_ASKPASS_REQUIRE = "prefer";
   };
-  services.ssh-agent = {
-    enable = true;
-    defaultMaximumIdentityLifetime = unlockedSeconds;
-  };
 
-  # Key Manager, with its agent started at login. The agent has its own socket:
-  # ssh keeps using ssh-agent above. To use this one instead, set
-  # agent.sshAuthSock and turn services.ssh-agent off.
+  # Key Manager, whose agent is that of both SSH and GPG. systemd starts it when
+  # a program needs it. It asks in its own window. When logged in over SSH, run
+  # `keymanager agent terminal` to be asked there instead.
   programs.keymanager = {
     enable = true;
-    agent.enable = true;
+    agent = {
+      enable = true;
+      socketActivation = true;
+      sshAuthSock = true;
+      gnupg = true;
+    };
+    defaultSettings.agent = {
+      gnupg = true;
+      forget_after_minutes = unlockedSeconds / 60;
+    };
   };
 
-  # GPG. The dialog also needs gcr on the system side (hosts/nixos).
+  # GPG
   programs.gpg.enable = true;
-  services.gpg-agent = {
-    enable = true;
-    enableSshSupport = false; # ssh-agent does this
-    pinentry.package = pinentry;
-    defaultCacheTtl = unlockedSeconds;
-    maxCacheTtl = unlockedSeconds;
+  # For the agent of GnuPG, which the one of Key Manager starts behind it for new
+  # keys and those that only GnuPG has. Its dialog also needs gcr on the system
+  # side (hosts/nixos). services.gpg-agent would take the socket of Key Manager.
+  home.file.".gnupg/gpg-agent.conf".text = ''
+    grab
+    pinentry-program ${lib.getExe pinentry}
+    default-cache-ttl ${toString unlockedSeconds}
+    max-cache-ttl ${toString unlockedSeconds}
     # Refuse empty and very short passwords for new or changed keys, and don't
     # offer to save passwords in the keyring, where they would never be forgotten
-    extraConfig = ''
-      enforce-passphrase-constraints
-      no-allow-external-cache
-    '';
-  };
+    enforce-passphrase-constraints
+    no-allow-external-cache
+  '';
 
   programs.bash.initExtra = ''
     if ! { ${
