@@ -37,6 +37,7 @@
   home.packages = with pkgs; [
     # Graphics
     blender
+    hyprpicker # color picker
 
     # Sound
     pamixer
