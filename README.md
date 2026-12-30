@@ -1,0 +1,127 @@
+# .dotfiles
+
+NixOS and home-manager configuration for my desktop: a [Hyprland](https://hypr.land) session on
+an AMD and NVIDIA machine, used for games and development. It is one flake, so a single rebuild
+updates the system and the home directory together.
+
+It is written for one computer and one user, `red`. Take what is useful, but expect to change the
+disks, monitors, network and keys before using it elsewhere.
+
+## What is set up
+
+### Desktop
+
+| | |
+|---|---|
+| Window manager | Hyprland, started through UWSM and configured in Lua |
+| Bar and power menu | [Quickshell](https://quickshell.org), written for this setup |
+| App launcher | hyprlauncher, patched with a home view, filters and more spacing |
+| Lock and idle | hyprlock and hypridle: locks after 10 minutes, then turns the screens off |
+| Login | greetd with tuigreet |
+| Notifications | mako |
+| Clipboard history | cliphist, with a menu to pick from |
+| Terminal, files, browser | kitty, Dolphin, Brave |
+| Look | dark theme for GTK, Qt and KDE apps; Inter and JetBrains Mono |
+
+- The bar shows workspaces, system usage, drives, addresses, volume, the microphone and the tray.
+  It also shows the SSH and VNC servers and the key agents, and can start and stop them.
+- Each monitor has its own workspaces 1 to 10.
+- Brave, Discord and Steam open at login, each in its own place.
+
+### Games
+
+- Steam, with GameMode turned on for every game without launch options
+- HDR for games only, and fullscreen games sent straight to the screen for lower latency
+- The open NVIDIA kernel modules and the latest kernel, with `ntsync` for Proton
+
+### Development
+
+- VS Code with rust-analyzer, direnv and Claude Code. Telemetry is off.
+- Rust through rustup, which installs the stable toolchain by itself
+- direnv with nix-direnv, so that each project brings its own tools
+- git with signed commits, and the GitHub CLI
+
+### Keys
+
+- [Key Manager](https://github.com/RedFox0x20/KeyManager) is the agent for both SSH and GPG.
+  Unlocked keys are forgotten after 4 hours, and when the screen locks.
+- Keys are declared in [home/red/keys.nix](home/red/keys.nix). `setup-keys` creates or imports
+  them. Private keys are never in this repository or in the Nix store.
+
+### Remote access
+
+- SSH from the home network and Tailscale, with keys only
+- VNC of the running desktop, from Tailscale only. The session locks when the viewer disconnects.
+- After a restart, the desktop starts by itself, locked, so that VNC works with nobody there.
+- Tailscale, also as an exit node for other devices
+
+### Security
+
+- The firewall blocks incoming connections by default
+- sudo-rs instead of sudo, for administrators only
+- DNS is encrypted if the server supports it
+- Boot options cannot be edited in the boot menu
+
+## Key bindings
+
+The rest are in [hypr/hyprland.lua](hypr/hyprland.lua).
+
+| Keys | Action |
+|---|---|
+| Super+Q, Super+E, Super+R | Terminal, files, app launcher |
+| Super+C, Super+F, Super+V | Close, fullscreen or float the window |
+| Super+arrows | Move the focus |
+| Super+1 to 0 | Go to a workspace of this monitor; with Shift, move the window there |
+| Super+S | Scratchpad; with Shift, move the window there |
+| Super+Shift+V | Clipboard history |
+| Print, Shift+Print | Screenshot of an area, or of the whole desktop |
+| Super+L, Super+Escape | Lock, power menu |
+| Super+B | Show or hide the bar |
+| Super+M | Mute the microphone |
+| Super+N | Dismiss notifications |
+
+## Install
+
+This needs a computer that already runs NixOS, with the account `red` and a password for it. The
+repository has to be at `~/.dotfiles`, because the desktop is linked from there. The script never
+partitions or formats disks.
+
+    nix-shell -p git
+    git clone https://github.com/RedFox0x20/.dotfiles.git ~/.dotfiles
+    ~/.dotfiles/scripts/install.sh
+
+It checks that the disks match the configuration, and offers to detect the hardware again if they
+don't. After a reboot, run `setup-keys` and sign in to Tailscale with the command that the script
+shows.
+
+## Daily use
+
+| Command | |
+|---|---|
+| `nr` | Apply changes to the system and home configuration |
+| `update` | Update everything: build, show what changes, and ask before switching |
+| `scripts/check.sh` | Check the configuration without building it |
+| `scripts/rollback.sh` | Go back to the previous version |
+| `scripts/clean.sh` | Delete old versions to free disk space |
+| `scripts/preview.sh` | Draw part of the bar or the launcher to an image, without opening a window |
+
+These scripts explain themselves with `--help`. Nothing updates by itself; a notification appears when
+the packages are more than two weeks old.
+
+Changes in `hypr/` and `quickshell/` apply as soon as a file is saved, without a rebuild.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| [flake.nix](flake.nix) | Inputs, and the one system, `nixos` |
+| [hosts/nixos/](hosts/nixos) | This computer: disks, graphics, keyboard, security, remote access |
+| [home/red/](home/red) | This user: programs, keys, apps that start at login |
+| [modules/nixos/](modules/nixos) | System half of each program, to share between computers |
+| [modules/home/](modules/home) | User half of each program |
+| [hypr/](hypr), [quickshell/](quickshell) | Hyprland, and the bar with the power menu |
+| [pkgs/](pkgs) | Patches for hyprlauncher and TigerVNC, and rules for a Keychron keyboard |
+| [scripts/](scripts) | The commands above, and helpers that the modules package |
+
+To add a program, create a file in `modules/home` or `modules/nixos`, and import it in
+[home/red/default.nix](home/red/default.nix) or [hosts/nixos/default.nix](hosts/nixos/default.nix).
