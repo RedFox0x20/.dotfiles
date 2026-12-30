@@ -201,13 +201,31 @@ ShellRoot {
       }
     }
 
+    CpuPanel {
+      id: cpu
+
+      visible: root.view === "cpu"
+      cpu: ({
+        usage: 38,
+        temperature: 73,
+        cores: [[100, 4], [62, 31], [9, 0], [100, 100], [0, 0], [45, 12]].map(threads =>
+          ({ usage: Math.round((threads[0] + threads[1]) / 2), threads: threads }))
+      })
+      hot: 90
+      background: "#1e212a"
+      foreground: "#e6e8ee"
+      mutedColor: "#8b91a3"
+      accent: "#ff8cc6"
+      failedColor: "#ff6b6b"
+    }
+
     Timer {
       interval: 300
       running: true
       onTriggered: {
         // Not earlier, as Qt first reports a pointer in the corner
         captureSession.pointer = { x: 1100, y: 640 };
-        const item = { capture: capture, mic: mic, services: services, usage: usage }[root.view] ?? menu;
+        const item = { capture: capture, mic: mic, services: services, usage: usage, cpu: cpu }[root.view] ?? menu;
         item.grabToImage(result => {
           const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
           console.log(saved ? "Preview saved" : "Could not save the preview");

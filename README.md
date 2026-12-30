@@ -25,6 +25,7 @@ disks, monitors, network and keys before using it elsewhere.
 
 - The bar shows workspaces, system usage, drives, addresses, volume, the microphone and the tray.
   It also shows the SSH and VNC servers and the key agents, and can start and stop them.
+  Click the processor's usage to see each core.
 - Screenshots are saved in `~/Pictures/Screenshots` and copied. Recordings are saved in
   `~/Videos/Recordings`; the bar shows their length, and stops them with a click.
 - Each monitor has its own workspaces 1 to 10.

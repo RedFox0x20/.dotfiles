@@ -12,9 +12,13 @@ Scope {
 
   property var usage: ({})
 
+  // For CpuPanel.qml
+  readonly property var cpu: usage.cpu
+  readonly property real cpuHot: 90
+
   // For UsageText.qml. The limits are where the text turns red.
   readonly property var system: [
-    { label: "CPU", usage: usage.cpu?.usage, temperature: usage.cpu?.temperature, hot: 90 },
+    { label: "CPU", usage: usage.cpu?.usage, temperature: usage.cpu?.temperature, hot: cpuHot },
     { label: "GPU", usage: usage.gpu?.usage, temperature: usage.gpu?.temperature, hot: 85 },
     { label: "RAM", usage: usage.memory?.usage, full: 90 }
   ].filter(item => typeof item.usage === "number")

@@ -2,11 +2,12 @@
 # Render part of the desktop shell (quickshell/) or hyprlauncher to a PNG, without
 # showing a window or touching the running bar or launcher.
 #
-# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage]
+# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage | cpu]
 # SELECTED is the highlighted button, 0 to 4. "capture" shows the screenshot interface;
 # STATE is drag, window, monitor, screen, record or recording. "mic" shows the bar's microphone
 # indicator, on and muted. "services" shows the service indicators and panel, with
 # made-up states. "usage" shows the system usage with different amounts of room.
+# "cpu" shows the panel with the processor cores, with made-up values.
 #
 #        preview.sh OUTPUT.png launcher [QUERY [KEYS]]
 # Uses the configuration in this repository and a copy of your launch history.
@@ -20,7 +21,7 @@ case "${1:-}" in
 esac
 
 view="${2:-power-menu}"
-[[ "$view" == power-menu || "$view" == capture || "$view" == mic || "$view" == services || "$view" == usage || "$view" == launcher ]] || die "unknown view '$view' (see --help)"
+[[ "$view" == power-menu || "$view" == capture || "$view" == mic || "$view" == services || "$view" == usage || "$view" == cpu || "$view" == launcher ]] || die "unknown view '$view' (see --help)"
 
 output="$(realpath -- "$1")"
 runtime="$(mktemp -d)"

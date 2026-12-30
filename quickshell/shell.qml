@@ -260,7 +260,10 @@ ShellRoot {
         mutedColor: root.muted
         accent: root.accent
         failedColor: root.failed
-        onClicked: servicePopup.open = !servicePopup.open
+        onClicked: {
+          cpuPopup.open = false; // they can overlap
+          servicePopup.open = !servicePopup.open;
+        }
       }
 
       PopupWindow {
@@ -295,8 +298,11 @@ ShellRoot {
         }
       }
 
-      // Processor, graphics card and memory
+      // Processor, graphics card and memory: click the processor to show or hide its
+      // cores
       UsageText {
+        id: systemUsage
+
         anchors.left: indicators.right
         anchors.leftMargin: 20
         anchors.verticalCenter: parent.verticalCenter
@@ -305,6 +311,38 @@ ShellRoot {
         foreground: root.foreground
         mutedColor: root.muted
         failedColor: root.failed
+        onClicked: label => {
+          if (label !== "CPU") return;
+          servicePopup.open = false; // they can overlap
+          cpuPopup.open = !cpuPopup.open;
+        }
+      }
+
+      PopupWindow {
+        id: cpuPopup
+
+        property bool open: false
+
+        visible: open && root.barVisible
+        color: "transparent"
+        implicitWidth: cpuPanel.implicitWidth
+        implicitHeight: cpuPanel.implicitHeight
+        anchor.window: bar
+        anchor.rect.x: systemUsage.x
+        anchor.rect.y: root.barHeight + 6
+
+        CpuPanel {
+          id: cpuPanel
+
+          anchors.fill: parent
+          cpu: usage.cpu
+          hot: usage.cpuHot
+          background: root.background
+          foreground: root.foreground
+          mutedColor: root.muted
+          accent: root.accent
+          failedColor: root.failed
+        }
       }
 
       // Clock

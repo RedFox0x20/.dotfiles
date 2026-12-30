@@ -1,7 +1,8 @@
 """Print how busy this computer is every few seconds, as one line of JSON:
 
-  {"cpu": {"usage": 12, "temperature": 60}, "gpu": {"usage": 5, "temperature": 50},
-   "memory": {"usage": 48}, "drives": [{"name": "/", "usage": 70}]}
+  {"cpu": {"usage": 12, "temperature": 60, "cores": [{"usage": 15, "threads": [30, 0]}]},
+   "gpu": {"usage": 5, "temperature": 50}, "memory": {"usage": 48},
+   "drives": [{"name": "/", "usage": 70}]}
 
 Usage is in percent, temperatures in degrees Celsius. Values that can't be read are
 null. Only NVIDIA graphics cards are supported. Used by SystemUsage.qml.
@@ -38,16 +39,43 @@ def cpu_temperature():
 
 
 def cpu_times():
-    """The idle and total time since startup"""
-    times = [int(value) for value in read("/proc/stat").split("\n")[0].split()[1:9]]
-    return times[3] + times[4], sum(times)
+    """The idle and total time since startup, of all threads ("cpu") and each ("cpu0")"""
+    result = {}
+    for line in read("/proc/stat").split("\n"):
+        name, *values = line.split()
+        if name.startswith("cpu"):
+            times = [int(value) for value in values[:8]]
+            result[name] = times[3] + times[4], sum(times)
+    return result
 
 
-def cpu(before, after):
-    idle, total = after[0] - before[0], after[1] - before[1]
+def cpu_cores():
+    """The threads of each core, such as [["cpu0", "cpu6"], ["cpu1", "cpu7"]]"""
+    cores = {}
+    for directory in glob.glob("/sys/devices/system/cpu/cpu[0-9]*"):
+        package = read(f"{directory}/topology/physical_package_id")
+        core = read(f"{directory}/topology/core_id")
+        if package and core:  # missing when turned off
+            cores.setdefault((int(package), int(core)), []).append(os.path.basename(directory))
+    return [sorted(cores[key], key=lambda name: int(name[3:])) for key in sorted(cores)]
+
+
+def cpu_usage(before, after, names):
+    """The average usage of these threads"""
+    names = [name for name in names if name in before and name in after]
+    idle = sum(after[name][0] - before[name][0] for name in names)
+    total = sum(after[name][1] - before[name][1] for name in names)
+    return max(0, min(100, round(100 * (1 - idle / total)))) if total > 0 else None
+
+
+def cpu(before, after, cores):
     return {
-        "usage": max(0, min(100, round(100 * (1 - idle / total)))) if total > 0 else None,
+        "usage": cpu_usage(before, after, ["cpu"]),
         "temperature": cpu_temperature(),
+        "cores": [{
+            "usage": cpu_usage(before, after, threads),
+            "threads": [cpu_usage(before, after, [thread]) for thread in threads],
+        } for threads in cores],
     }
 
 
@@ -103,11 +131,17 @@ def drives():
 
 
 def main():
+    cores = cpu_cores()
     before = cpu_times()
     time.sleep(0.2)  # for a first measurement right away
     while True:
         after = cpu_times()
-        print(json.dumps({"cpu": cpu(before, after), "gpu": gpu(), "memory": memory(), "drives": drives()}), flush=True)
+        print(json.dumps({
+            "cpu": cpu(before, after, cores),
+            "gpu": gpu(),
+            "memory": memory(),
+            "drives": drives(),
+        }), flush=True)
         before = after
         time.sleep(INTERVAL)
 
