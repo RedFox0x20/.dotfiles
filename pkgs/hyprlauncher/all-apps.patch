@@ -1,0 +1,286 @@
+Add a list of every app, by name: F4, or a click on the button right of the filters.
+It follows the filters. Also move by a page with Page Up and Page Down.
+
+diff --git a/src/finders/desktop/DesktopFinder.cpp b/src/finders/desktop/DesktopFinder.cpp
+index 0f6ba36..b7f8de7 100644
+--- a/src/finders/desktop/DesktopFinder.cpp
++++ b/src/finders/desktop/DesktopFinder.cpp
+@@ -8,6 +8,7 @@
+ #include <array>
+ #include <filesystem>
+ #include <fstream>
++#include <strings.h>
+ #include <sys/inotify.h>
+ #include <sys/poll.h>
+ #include <unistd.h>
+@@ -436,6 +437,14 @@ bool CDesktopFinder::sourceShown(eAppSource source) {
+     return !m_sourceHidden.at(source);
+ }
+ 
++void CDesktopFinder::setListAll(bool all) {
++    m_listAll = all;
++}
++
++bool CDesktopFinder::listAll() {
++    return m_listAll;
++}
++
+ std::vector<SP<IFinderResult>> CDesktopFinder::shownEntries() {
+     auto entries = m_desktopEntryCacheGeneric;
+     std::erase_if(entries, [this](const auto& e) { return !sourceShown(reinterpretPointerCast<CDesktopEntry>(e)->m_source); });
+@@ -477,7 +486,10 @@ std::vector<SFinderResult> CDesktopFinder::getResultsForQuery(const std::string&
+     auto                           entries = shownEntries();
+     std::vector<SP<IFinderResult>> found;
+ 
+-    if (query.empty()) {
++    if (query.empty() && listAll()) {
++        std::ranges::stable_sort(entries, [](const auto& a, const auto& b) { return strcasecmp(a->name().c_str(), b->name().c_str()) < 0; });
++        found = std::move(entries);
++    } else if (query.empty()) {
+         // Return all entries sorted by frequency (most used first)
+         std::ranges::stable_sort(entries, std::ranges::greater{}, [](const auto& e) { return e->frequency(); });
+         entries.resize(std::min(entries.size(), MAX_RESULTS_PER_FINDER));
+diff --git a/src/finders/desktop/DesktopFinder.hpp b/src/finders/desktop/DesktopFinder.hpp
+index 829f8fe..04466be 100644
+--- a/src/finders/desktop/DesktopFinder.hpp
++++ b/src/finders/desktop/DesktopFinder.hpp
+@@ -34,6 +34,10 @@ class CDesktopFinder : public IFinder {
+     void                               setSourceShown(eAppSource source, bool shown);
+     bool                               sourceShown(eAppSource source);
+ 
++    // Whether an empty query gives every app by name, instead of the most used ones
++    void                               setListAll(bool all);
++    bool                               listAll();
++
+     Hyprutils::OS::CFileDescriptor     m_inotifyFd;
+ 
+     void                               onInotifyEvent();
+@@ -50,6 +54,7 @@ class CDesktopFinder : public IFinder {
+     std::vector<std::filesystem::path>                       m_envPaths;
+ 
+     std::array<std::atomic<bool>, APP_SOURCE_COUNT>          m_sourceHidden = {};
++    std::atomic<bool>                                        m_listAll      = false;
+ 
+     UP<CEntryCache>                                          m_entryFrequencyCache;
+ 
+diff --git a/src/query/QueryProcessor.cpp b/src/query/QueryProcessor.cpp
+index 938229d..e53d466 100644
+--- a/src/query/QueryProcessor.cpp
++++ b/src/query/QueryProcessor.cpp
+@@ -128,6 +128,9 @@ void CQueryProcessor::process(SQueryRequest&& request) {
+     std::string query  = std::move(request.query);
+     bool        eat    = false;
+ 
++    if (!FINDER && query.empty() && g_desktopFinder->listAll())
++        FINDER = g_desktopFinder.get();
++
+     if (!FINDER) {
+         if (query.empty() && showHome()) {
+             publishResults(request.generation, g_desktopFinder->getHomeResults(), RESULTS_VIEW_HOME);
+diff --git a/src/ui/UI.cpp b/src/ui/UI.cpp
+index b1ec8a5..28cd747 100644
+--- a/src/ui/UI.cpp
++++ b/src/ui/UI.cpp
+@@ -97,29 +97,45 @@ void CUI::createFilters() {
+                           ->commence();
+ 
+     for (size_t i = 0; i < m_filters.size(); ++i) {
+-        auto& filter = m_filters[i];
+-
+-        filter.background = Hyprtoolkit::CRectangleBuilder::begin()
+-                                ->rounding(m_backend->getPalette()->m_vars.smallRounding)
+-                                ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {150.F, 1.F}})
+-                                ->commence();
+-        filter.label = Hyprtoolkit::CTextBuilder::begin()->text(LABELS[i])->fontSize({Hyprtoolkit::CFontSize::HT_FONT_SMALL})->commence();
+-        filter.label->setPositionMode(Hyprtoolkit::IElement::HT_POSITION_ABSOLUTE);
+-        filter.label->setPositionFlag(Hyprtoolkit::IElement::HT_POSITION_FLAG_CENTER, true);
+-
+-        filter.background->setReceivesMouse(true);
+-        filter.background->setMouseButton([this, i](Hyprtoolkit::Input::eMouseButton button, bool down) {
+-            if (button != Hyprtoolkit::Input::MOUSE_BUTTON_LEFT || !down)
+-                return;
+-            toggleFilter(sc<eAppSource>(i));
+-            // the click took the focus
+-            m_inputBox->focus();
+-        });
+-
+-        filter.background->addChild(filter.label);
+-        m_filtersLayout->addChild(filter.background);
++        m_filters[i] = createFilterButton(LABELS[i], [this, i] { toggleFilter(sc<eAppSource>(i)); });
++        m_filtersLayout->addChild(m_filters[i].background);
+         setFilter(sc<eAppSource>(i), true);
+     }
++
++    // Not a filter, so keep it apart from them, on the right
++    auto spacer = Hyprtoolkit::CNullBuilder::begin()
++                      ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})
++                      ->commence();
++    spacer->setGrow(true, false);
++    m_filtersLayout->addChild(spacer);
++
++    m_listAllButton = createFilterButton("F4  All apps", [this] { toggleListAll(); });
++    m_filtersLayout->addChild(m_listAllButton.background);
++    setListAll(false);
++}
++
++CUI::SFilter CUI::createFilterButton(const std::string& label, std::function<void()>&& onClick) {
++    SFilter button;
++
++    button.background = Hyprtoolkit::CRectangleBuilder::begin()
++                            ->rounding(m_backend->getPalette()->m_vars.smallRounding)
++                            ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {150.F, 1.F}})
++                            ->commence();
++    button.label = Hyprtoolkit::CTextBuilder::begin()->text(std::string{label})->fontSize({Hyprtoolkit::CFontSize::HT_FONT_SMALL})->commence();
++    button.label->setPositionMode(Hyprtoolkit::IElement::HT_POSITION_ABSOLUTE);
++    button.label->setPositionFlag(Hyprtoolkit::IElement::HT_POSITION_FLAG_CENTER, true);
++
++    button.background->setReceivesMouse(true);
++    button.background->setMouseButton([this, onClick = std::move(onClick)](Hyprtoolkit::Input::eMouseButton mouseButton, bool down) {
++        if (mouseButton != Hyprtoolkit::Input::MOUSE_BUTTON_LEFT || !down)
++            return;
++        onClick();
++        // the click took the focus
++        m_inputBox->focus();
++    });
++
++    button.background->addChild(button.label);
++    return button;
+ }
+ 
+ void CUI::createHome() {
+@@ -187,20 +203,23 @@ void CUI::setView(eResultsView view) {
+ void CUI::setFilter(eAppSource source, bool shown) {
+     g_desktopFinder->setSourceShown(source, shown);
+ 
+-    const auto& filter = m_filters.at(source);
+-    filter.background->rebuild()
+-        ->color([this, shown] {
+-            if (!shown)
++    colorFilterButton(m_filters.at(source), shown);
++}
++
++void CUI::colorFilterButton(const SFilter& button, bool on) {
++    button.background->rebuild()
++        ->color([this, on] {
++            if (!on)
+                 return m_backend->getPalette()->m_colors.base;
+             auto c = m_backend->getPalette()->m_colors.accent.darken(0.3F);
+             c.a    = 0.4F;
+             return c;
+         })
+         ->commence();
+-    filter.label->rebuild()
+-        ->color([this, shown] {
++    button.label->rebuild()
++        ->color([this, on] {
+             const auto& TEXT = m_backend->getPalette()->m_colors.text;
+-            return shown ? TEXT : TEXT.darken(0.5F);
++            return on ? TEXT : TEXT.darken(0.5F);
+         })
+         ->commence();
+ }
+@@ -213,6 +232,33 @@ void CUI::toggleFilter(eAppSource source) {
+     scheduleQueryRefresh();
+ }
+ 
++void CUI::setListAll(bool all) {
++    g_desktopFinder->setListAll(all);
++    colorFilterButton(m_listAllButton, all);
++}
++
++void CUI::toggleListAll() {
++    if (m_view == RESULTS_VIEW_PLAIN)
++        return;
++
++    // The list is for an empty query, so while searching, go to it
++    if (!m_inputBox->currentText().empty()) {
++        m_inputBox->rebuild()->defaultText("")->commence();
++        setListAll(true);
++    } else
++        setListAll(!g_desktopFinder->listAll());
++
++    scheduleQueryUpdate("");
++}
++
++int CUI::pageRows() {
++    if (m_view == RESULTS_VIEW_HOME)
++        return sc<int>(m_homeRows);
++
++    const float ROW_HEIGHT = m_resultButtons[0]->m_background->size().y + RESULTS_GAP;
++    return std::max(sc<int>(m_scrollArea->size().y / ROW_HEIGHT), 1);
++}
++
+ void CUI::onKey(const Hyprtoolkit::Input::SKeyboardKeyEvent& e) {
+     if (!e.down)
+         return;
+@@ -223,10 +269,17 @@ void CUI::onKey(const Hyprtoolkit::Input::SKeyboardKeyEvent& e) {
+         return;
+     }
+ 
++    if (!e.repeat && e.xkbKeysym == XKB_KEY_F4) {
++        toggleListAll();
++        return;
++    }
++
+     switch (e.xkbKeysym) {
+         case XKB_KEY_Escape: setWindowOpen(false); break;
+         case XKB_KEY_Down: moveActive(1); break;
+         case XKB_KEY_Up: moveActive(-1); break;
++        case XKB_KEY_Page_Down: moveActive(pageRows()); break;
++        case XKB_KEY_Page_Up: moveActive(-pageRows()); break;
+         case XKB_KEY_Left: switchColumn(false); break;
+         case XKB_KEY_Right: switchColumn(true); break;
+         case XKB_KEY_Return:
+@@ -305,6 +358,8 @@ void CUI::setWindowOpen(bool open) {
+             setFilter(sc<eAppSource>(i), true);
+         }
+ 
++        setListAll(false);
++
+         updateResults({}, g_queryProcessor->emptyView());
+ 
+         m_window->open();
+@@ -388,6 +443,11 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results, eResultsView view)
+             setResult(*m_homeColumns[1].buttons[i], m_currentResults, m_recentCount + i);
+         }
+     } else {
++        // the list of all apps can be longer than the usual results
++        while (m_resultButtons.size() < m_currentResults.size()) {
++            m_resultButtons.emplace_back(makeShared<CResultButton>());
++        }
++
+         for (size_t i = 0; i < m_resultButtons.size(); ++i) {
+             setResult(*m_resultButtons[i], m_currentResults, i);
+         }
+diff --git a/src/ui/UI.hpp b/src/ui/UI.hpp
+index 6c3e14a..c6d8034 100644
+--- a/src/ui/UI.hpp
++++ b/src/ui/UI.hpp
+@@ -18,6 +18,7 @@
+ #include "../finders/desktop/DesktopFinder.hpp"
+ 
+ #include <array>
++#include <functional>
+ 
+ class CResultButton;
+ 
+@@ -61,6 +62,11 @@ class CUI {
+     void                                  setView(eResultsView view);
+     void                                  setFilter(eAppSource source, bool shown);
+     void                                  toggleFilter(eAppSource source);
++    SFilter                               createFilterButton(const std::string& label, std::function<void()>&& onClick);
++    void                                  colorFilterButton(const SFilter& button, bool on);
++    void                                  setListAll(bool all);
++    void                                  toggleListAll();
++    int                                   pageRows();
+     void                                  moveActive(int rows);
+     void                                  switchColumn(bool right);
+     void                                  scheduleQueryUpdate(const std::string& query);
+@@ -77,6 +83,7 @@ class CUI {
+ 
+     SP<Hyprtoolkit::CRowLayoutElement>    m_filtersLayout;
+     std::array<SFilter, APP_SOURCE_COUNT> m_filters;
++    SFilter                               m_listAllButton;
+ 
+     SP<Hyprtoolkit::CRowLayoutElement>    m_homeLayout;
+     std::array<SColumn, 2>                m_homeColumns;

@@ -1,6 +1,6 @@
-# hyprlauncher with more space around everything, a home view and filters, for
-# which it has no settings. With preview, a build that only draws to an image
-# (scripts/preview.sh).
+# hyprlauncher with more space around everything, a home view, filters and a list of
+# all apps, for which it has no settings. With preview, a build that only draws to
+# an image (scripts/preview.sh).
 {
   lib,
   hyprlauncher,
@@ -24,6 +24,7 @@
       ++ [
         ./spacing.patch
         ./home.patch
+        ./all-apps.patch
       ]
       ++ lib.optional preview ./preview.patch;
     buildInputs =
