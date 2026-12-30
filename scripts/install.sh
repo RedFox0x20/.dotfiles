@@ -85,5 +85,5 @@ cat << 'EOF'
 Ready. Next:
   1. Reboot. The old system stays available in the boot menu.
   2. Run: setup-keys
-  3. Run: tailscale up
+  3. Run: tailscale up --operator=red --advertise-exit-node
 EOF
