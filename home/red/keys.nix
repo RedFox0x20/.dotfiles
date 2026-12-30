@@ -99,6 +99,7 @@ let
       gnused
       jq
       libnotify
+      util-linux # logger
     ];
     runtimeEnv.PINENTRY = lib.getExe pinentry;
     text = builtins.readFile ../../scripts/ssh-askpass.sh;

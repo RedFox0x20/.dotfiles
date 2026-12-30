@@ -62,13 +62,16 @@ ask_key_manager() {
   key="${key%[\'\"]}"
   key="${key/#"$HOME"\//\~/}"
   errors="$(mktemp)"
-  if passphrase="$(jq -n --arg key "$key" '{ Passphrase: $key }' | keymanager agent ask 2> "$errors")"; then
+  # An internal command of Key Manager, so an update can change this format
+  if passphrase="$(jq -n --arg key "$key" '{ Passphrase: { subject: "Ssh", key: $key } }' | keymanager agent ask 2> "$errors")"; then
     rm -f -- "$errors"
     printf '%s\n' "$passphrase"
     exit 0
   fi
   # It also fails when cancelled, but then without an error
   if grep -q '^error' "$errors"; then
+    logger -t ssh-askpass -p user.warning \
+      "Key Manager could not ask, using the dialog of GPG: $(grep -m1 '^error' "$errors")" || true
     rm -f -- "$errors"
     return 1
   fi
