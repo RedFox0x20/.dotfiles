@@ -320,7 +320,7 @@ index 0000000..f91b08d
 +    int                              run(const SOptions& options);
 +};
 diff --git a/src/ui/UI.cpp b/src/ui/UI.cpp
-index be9d687..92def0c 100644
+index 0dbdf4c..93a5c9b 100644
 --- a/src/ui/UI.cpp
 +++ b/src/ui/UI.cpp
 @@ -7,6 +7,7 @@
@@ -393,7 +393,7 @@ index be9d687..92def0c 100644
  
  void CUI::onSelected() {
 diff --git a/src/ui/UI.hpp b/src/ui/UI.hpp
-index 6e0c3e6..0599fc7 100644
+index 4c999a2..460261b 100644
 --- a/src/ui/UI.hpp
 +++ b/src/ui/UI.hpp
 @@ -20,6 +20,11 @@

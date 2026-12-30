@@ -3,19 +3,19 @@ whose keys become F2 to F4.
 It follows the filters. Also move by a page with Page Up and Page Down.
 
 diff --git a/src/finders/desktop/DesktopFinder.cpp b/src/finders/desktop/DesktopFinder.cpp
-index 5d17d5a..e876497 100644
+index 595125e..53e515e 100644
 --- a/src/finders/desktop/DesktopFinder.cpp
 +++ b/src/finders/desktop/DesktopFinder.cpp
-@@ -8,6 +8,7 @@
- #include <array>
+@@ -10,6 +10,7 @@
+ #include <charconv>
  #include <filesystem>
  #include <fstream>
 +#include <strings.h>
  #include <sys/inotify.h>
  #include <sys/poll.h>
  #include <unistd.h>
-@@ -445,6 +446,14 @@ bool CDesktopFinder::steamInstalled() {
-     return m_steamInstalled;
+@@ -468,6 +469,14 @@ bool CDesktopFinder::hasGames() {
+     return m_hasGames;
  }
  
 +void CDesktopFinder::setListAll(bool all) {
@@ -29,7 +29,7 @@ index 5d17d5a..e876497 100644
  std::vector<SP<IFinderResult>> CDesktopFinder::shownEntries() {
      auto entries = m_desktopEntryCacheGeneric;
      std::erase_if(entries, [this](const auto& e) { return !sourceShown(reinterpretPointerCast<CDesktopEntry>(e)->m_source); });
-@@ -486,7 +495,10 @@ std::vector<SFinderResult> CDesktopFinder::getResultsForQuery(const std::string&
+@@ -509,7 +518,10 @@ std::vector<SFinderResult> CDesktopFinder::getResultsForQuery(const std::string&
      auto                           entries = shownEntries();
      std::vector<SP<IFinderResult>> found;
  
@@ -42,12 +42,12 @@ index 5d17d5a..e876497 100644
          std::ranges::stable_sort(entries, std::ranges::greater{}, [](const auto& e) { return e->frequency(); });
          entries.resize(std::min(entries.size(), MAX_RESULTS_PER_FINDER));
 diff --git a/src/finders/desktop/DesktopFinder.hpp b/src/finders/desktop/DesktopFinder.hpp
-index 81c88fd..9007a9a 100644
+index 4da0fb1..3a8b471 100644
 --- a/src/finders/desktop/DesktopFinder.hpp
 +++ b/src/finders/desktop/DesktopFinder.hpp
 @@ -37,6 +37,10 @@ class CDesktopFinder : public IFinder {
-     // Whether Steam itself has a desktop entry
-     bool                               steamInstalled();
+     // Whether any app is a game
+     bool                               hasGames();
  
 +    // Whether an empty query gives every app by name, instead of the most used ones
 +    void                               setListAll(bool all);
@@ -58,9 +58,9 @@ index 81c88fd..9007a9a 100644
      void                               onInotifyEvent();
 @@ -54,6 +58,7 @@ class CDesktopFinder : public IFinder {
  
-     std::array<std::atomic<bool>, APP_SOURCE_COUNT>          m_sourceHidden   = {};
-     bool                                                     m_steamInstalled = false;
-+    std::atomic<bool>                                        m_listAll        = false;
+     std::array<std::atomic<bool>, APP_SOURCE_COUNT>          m_sourceHidden = {};
+     bool                                                     m_hasGames     = false;
++    std::atomic<bool>                                        m_listAll      = false;
  
      UP<CEntryCache>                                          m_entryFrequencyCache;
  
@@ -79,15 +79,15 @@ index 938229d..e53d466 100644
          if (query.empty() && showHome()) {
              publishResults(request.generation, g_desktopFinder->getHomeResults(), RESULTS_VIEW_HOME);
 diff --git a/src/ui/UI.cpp b/src/ui/UI.cpp
-index b4e6af6..be9d687 100644
+index 7032220..0dbdf4c 100644
 --- a/src/ui/UI.cpp
 +++ b/src/ui/UI.cpp
 @@ -89,41 +89,50 @@ CUI::CUI(bool open) : m_openByDefault(open) {
  CUI::~CUI() = default;
  
  void CUI::createFilters() {
--    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F1  Apps", "F2  Terminal apps", "F3  Steam games"};
-+    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F2  Apps", "F3  Terminal apps", "F4  Steam games"};
+-    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F1  Apps", "F2  Settings", "F3  Games"};
++    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F2  Apps", "F3  Settings", "F4  Games"};
  
      m_filtersLayout = Hyprtoolkit::CRowLayoutBuilder::begin()
                            ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, FILTERS_HEIGHT}})
@@ -120,8 +120,8 @@ index b4e6af6..be9d687 100644
 -        filter.background->addChild(filter.label);
 +    for (size_t i = 0; i < m_filters.size(); ++i) {
 +        m_filters[i] = createFilterButton(LABELS[i], [this, i] { toggleFilter(sc<eAppSource>(i)); });
-         // setWindowOpen adds the one for Steam
-         if (i != APP_SOURCE_STEAM)
+         // setWindowOpen adds the one for games
+         if (i != APP_SOURCE_GAMES)
 -            m_filtersLayout->addChild(filter.background);
 +            m_filtersLayout->addChild(m_filters[i].background);
          setFilter(sc<eAppSource>(i), true);
@@ -244,8 +244,8 @@ index b4e6af6..be9d687 100644
          case XKB_KEY_Right: switchColumn(true); break;
          case XKB_KEY_Return:
 @@ -323,6 +369,8 @@ void CUI::setWindowOpen(bool open) {
-         // Steam can be installed or removed while the launcher runs
-         setSteamFilterAdded(g_desktopFinder->steamInstalled());
+         // Games can be installed or removed while the launcher runs
+         setGamesFilterAdded(g_desktopFinder->hasGames());
  
 +        setListAll(false);
 +
@@ -265,7 +265,7 @@ index b4e6af6..be9d687 100644
              setResult(*m_resultButtons[i], m_currentResults, i);
          }
 diff --git a/src/ui/UI.hpp b/src/ui/UI.hpp
-index 6e5e902..6e0c3e6 100644
+index 4c68dbf..4c999a2 100644
 --- a/src/ui/UI.hpp
 +++ b/src/ui/UI.hpp
 @@ -18,6 +18,7 @@
@@ -278,7 +278,7 @@ index 6e5e902..6e0c3e6 100644
  
 @@ -62,6 +63,11 @@ class CUI {
      void                                  setFilter(eAppSource source, bool shown);
-     void                                  setSteamFilterAdded(bool added);
+     void                                  setGamesFilterAdded(bool added);
      void                                  toggleFilter(eAppSource source);
 +    SFilter                               createFilterButton(const std::string& label, std::function<void()>&& onClick);
 +    void                                  colorFilterButton(const SFilter& button, bool on);
@@ -291,7 +291,7 @@ index 6e5e902..6e0c3e6 100644
 @@ -79,6 +85,7 @@ class CUI {
      SP<Hyprtoolkit::CRowLayoutElement>    m_filtersLayout;
      std::array<SFilter, APP_SOURCE_COUNT> m_filters;
-     bool                                  m_steamFilterAdded = false;
+     bool                                  m_gamesFilterAdded = false;
 +    SFilter                               m_listAllButton;
  
      SP<Hyprtoolkit::CRowLayoutElement>    m_homeLayout;

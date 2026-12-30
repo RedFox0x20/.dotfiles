@@ -1,7 +1,8 @@
 With general:show_apps_on_open, open on two columns: the recently used apps and the
 commonly used ones, from the history hyprlauncher already keeps. Add filters for the
-kind of app: F1 to F3, or a click. The one for Steam games is only there with Steam
-installed. Also keep the space for a missing icon.
+kind of app: F1 to F3, or a click. The one for games is only there if there are games.
+Steam's own cache, if there is one, tells its games from its other apps.
+Also keep the space for a missing icon.
 
 --- a/src/finders/Cache.cpp
 +++ b/src/finders/Cache.cpp
@@ -87,7 +88,21 @@ installed. Also keep the space for a missing icon.
  constexpr const size_t MAX_RESULTS_PER_FINDER = 50;
 --- a/src/finders/desktop/DesktopFinder.cpp
 +++ b/src/finders/desktop/DesktopFinder.cpp
-@@ -89,6 +89,7 @@ class CDesktopEntry : public IFinderResult {
+@@ -1,4 +1,5 @@
+ #include "DesktopFinder.hpp"
++#include "SteamApps.hpp"
+ #include "../../helpers/Log.hpp"
+ #include "../Fuzzy.hpp"
+ #include "../Cache.hpp"
+@@ -6,6 +7,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <charconv>
+ #include <filesystem>
+ #include <fstream>
+ #include <sys/inotify.h>
+@@ -89,6 +91,7 @@ class CDesktopEntry : public IFinderResult {
      std::string              m_name, m_exec, m_icon, m_stem;
      std::vector<std::string> m_fuzzables;
      bool                     m_terminal = false;
@@ -95,37 +110,63 @@ installed. Also keep the space for a missing icon.
  
      uint32_t                 m_frequency = 0;
  };
-@@ -227,6 +228,7 @@ void CDesktopFinder::recache() {
+@@ -227,6 +230,7 @@ void CDesktopFinder::recache() {
      m_desktopEntryPaths.clear();
      m_desktopEntryCache.clear();
      m_desktopEntryCacheGeneric.clear();
-+    m_steamInstalled = false;
++    m_hasGames = false;
  
      std::unordered_set<std::string>                                                 desktopFileIds;
      std::unordered_set<std::filesystem::path>                                       directories;
-@@ -379,6 +381,10 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+@@ -328,6 +332,31 @@ void CDesktopFinder::replantWatch() {
+     m_watches.assign(watches.begin(), watches.end());
+ }
  
-     auto pathStem = path.stem().string();
- 
-+    // the second is the Flatpak
-+    if (pathStem == "steam" || pathStem == "com.valvesoftware.Steam")
-+        m_steamInstalled = true;
++static eAppSource sourceOf(std::string_view exec, std::string_view categories) {
++    constexpr std::string_view STEAM_ADDRESS = "steam://rungameid/";
 +
-     if (path.string().starts_with("/home")) {
-         // home paths should override system ones
-         std::erase_if(m_desktopEntryCache, [&pathStem](const auto& e) { return e->m_stem == pathStem; });
-@@ -390,6 +396,10 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
++    // Steam gives all its shortcuts the category Game, even those of other apps
++    if (const auto AT = exec.find(STEAM_ADDRESS); AT != std::string_view::npos) {
++        const auto ID    = exec.substr(AT + STEAM_ADDRESS.size());
++        uint32_t   appId = 0;
++        if (std::from_chars(ID.data(), ID.data() + ID.size(), appId).ec != std::errc{})
++            return APP_SOURCE_GAMES;
++
++        const auto TYPE = SteamApps::typeOf(appId);
++        return TYPE == "application" || TYPE == "tool" ? APP_SOURCE_APPS : APP_SOURCE_GAMES;
++    }
++
++    bool            settings = false;
++    const CVarList2 LIST(categories, 0, ';', true);
++    for (const auto& category : LIST) {
++        if (category == "Game")
++            return APP_SOURCE_GAMES;
++        settings = settings || category == "Settings";
++    }
++
++    return settings ? APP_SOURCE_SETTINGS : APP_SOURCE_APPS;
++}
++
+ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+     Debug::log(TRACE, "desktop: caching entry at {}", path.string());
+ 
+@@ -390,6 +419,7 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
      e->m_name      = NAME;
      e->m_stem      = std::move(pathStem);
      e->m_terminal  = TERMINAL;
-+    if (TERMINAL)
-+        e->m_source = APP_SOURCE_TERMINAL;
-+    else if (EXEC.contains("steam://rungameid/"))
-+        e->m_source = APP_SOURCE_STEAM;
++    e->m_source    = sourceOf(EXEC, extract("Categories"));
      e->m_frequency = m_entryFrequencyCache->getCachedEntry(e->m_name);
  
      // create fuzzable strings. Read: name, generic name, but also keywords.
-@@ -412,48 +422,84 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+@@ -407,53 +437,92 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+     } else
+         e->m_fuzzables = Fuzzy::createFuzzableStrings(std::move(strings));
+ 
++    if (e->m_source == APP_SOURCE_GAMES)
++        m_hasGames = true;
++
+     m_desktopEntryCacheGeneric.emplace_back(e);
+ 
      Debug::log(TRACE, "desktop: cached {} with icon {} and exec line of \"{}\"", NAME, ICON, EXEC);
  }
  
@@ -168,10 +209,11 @@ installed. Also keep the space for a missing icon.
 -                .hasIcon = true,
 -            });
 -        }
-+bool CDesktopFinder::steamInstalled() {
-+    return m_steamInstalled;
++bool CDesktopFinder::hasGames() {
++    return m_hasGames;
 +}
-+
+ 
+-        return results;
 +std::vector<SP<IFinderResult>> CDesktopFinder::shownEntries() {
 +    auto entries = m_desktopEntryCacheGeneric;
 +    std::erase_if(entries, [this](const auto& e) { return !sourceShown(reinterpretPointerCast<CDesktopEntry>(e)->m_source); });
@@ -184,15 +226,13 @@ installed. Also keep the space for a missing icon.
 +    for (const auto& e : shownEntries()) {
 +        byName.try_emplace(e->name(), reinterpretPointerCast<CDesktopEntry>(e));
 +    }
- 
--        return results;
++
 +    std::vector<SP<CDesktopEntry>> used;
 +    for (const auto& name : m_entryFrequencyCache->recentEntries()) {
 +        if (const auto it = byName.find(name); it != byName.end())
 +            used.emplace_back(it->second);
-     }
- 
--    auto fuzzed = Fuzzy::getNResults(m_desktopEntryCacheGeneric, query, MAX_RESULTS_PER_FINDER);
++    }
++
 +    const size_t               COUNT = std::min(used.size(), MAX_RESULTS_PER_FINDER);
 +    std::vector<SFinderResult> results;
 +    results.reserve(COUNT * 2);
@@ -206,8 +246,9 @@ installed. Also keep the space for a missing icon.
 +
 +    for (size_t i = 0; i < COUNT; ++i) {
 +        results.emplace_back(resultFor(used[i])).common = true;
-+    }
-+
+     }
+ 
+-    auto fuzzed = Fuzzy::getNResults(m_desktopEntryCacheGeneric, query, MAX_RESULTS_PER_FINDER);
 +    return results;
 +}
 +
@@ -258,8 +299,8 @@ installed. Also keep the space for a missing icon.
 +// What an app is, for the filters
 +enum eAppSource : uint8_t {
 +    APP_SOURCE_APPS = 0,
-+    APP_SOURCE_TERMINAL,
-+    APP_SOURCE_STEAM, // last, as its filter is only there with Steam installed
++    APP_SOURCE_SETTINGS,
++    APP_SOURCE_GAMES, // last, as its filter is only there if there are games
 +    APP_SOURCE_COUNT,
 +};
 +
@@ -276,8 +317,8 @@ installed. Also keep the space for a missing icon.
 +    void                               setSourceShown(eAppSource source, bool shown);
 +    bool                               sourceShown(eAppSource source);
 +
-+    // Whether Steam itself has a desktop entry
-+    bool                               steamInstalled();
++    // Whether any app is a game
++    bool                               hasGames();
 +
      Hyprutils::OS::CFileDescriptor     m_inotifyFd;
  
@@ -286,8 +327,8 @@ installed. Also keep the space for a missing icon.
  
      std::vector<std::filesystem::path>                       m_envPaths;
  
-+    std::array<std::atomic<bool>, APP_SOURCE_COUNT>          m_sourceHidden   = {};
-+    bool                                                     m_steamInstalled = false;
++    std::array<std::atomic<bool>, APP_SOURCE_COUNT>          m_sourceHidden = {};
++    bool                                                     m_hasGames     = false;
 +
      UP<CEntryCache>                                          m_entryFrequencyCache;
  
@@ -295,6 +336,222 @@ installed. Also keep the space for a missing icon.
      void                                                     cacheEntry(const std::filesystem::path& path);
      void                                                     replantWatch();
      void                                                     recache();
+--- /dev/null
++++ b/src/finders/desktop/SteamApps.cpp
+@@ -0,0 +1,199 @@
++#include "SteamApps.hpp"
++
++#include <algorithm>
++#include <array>
++#include <cctype>
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <format>
++#include <fstream>
++#include <iterator>
++#include <string_view>
++#include <vector>
++
++// Steam keeps what it knows about apps in appcache/appinfo/appinfo_XX.vdf, where XX is a
++// hash of the app ID. All numbers are little-endian. A file has:
++//   - the header below
++//   - an index with an entry of 80 bytes for each app, starting with its ID, and the offset
++//     and size of its block in the data
++//   - the names of the keys, each ending in a zero byte
++//   - the data: for each app a checksum of 20 bytes, then a tree of keys and values. A key
++//     is its number in the list of names.
++struct SHeader {
++    uint32_t magic, version, shard, shardCount, appCount, indexSize, nameCount, namesSize, dataSize;
++    uint32_t unknown[2];
++};
++
++struct SIndexEntry {
++    uint32_t appId, offset, size;
++};
++
++constexpr uint32_t MAGIC         = 0x0756442a;
++constexpr uint32_t VERSION       = 1;
++constexpr uint32_t SHARD_COUNT   = 256;
++constexpr size_t   ENTRY_SIZE    = 80;
++constexpr size_t   CHECKSUM_SIZE = 20;
++
++enum eValueType : uint8_t {
++    VALUE_TREE     = 0,
++    VALUE_STRING   = 1,
++    VALUE_INT      = 2,
++    VALUE_FLOAT    = 3,
++    VALUE_POINTER  = 4,
++    VALUE_COLOR    = 6,
++    VALUE_UINT64   = 7,
++    VALUE_TREE_END = 8,
++    VALUE_INT64    = 10,
++};
++
++// The number of the file that has the app: the last step of MurmurHash3
++static uint32_t shardOf(uint32_t appId) {
++    uint32_t hash = appId;
++    hash ^= hash >> 16;
++    hash *= 0x85ebca6b;
++    hash ^= hash >> 13;
++    hash *= 0xc2b2ae35;
++    hash ^= hash >> 16;
++    return hash % SHARD_COUNT;
++}
++
++// Takes values from the front of the data. Each gives nothing once the data is too short.
++class CReader {
++  public:
++    CReader(std::string_view data) : m_data(data) {}
++
++    template <typename T>
++    std::optional<T> number() {
++        if (m_data.size() < sizeof(T))
++            return std::nullopt;
++        T value;
++        std::memcpy(&value, m_data.data(), sizeof(T));
++        m_data.remove_prefix(sizeof(T));
++        return value;
++    }
++
++    std::optional<std::string_view> string() {
++        const auto END = m_data.find('\0');
++        if (END == std::string_view::npos)
++            return std::nullopt;
++        const auto STRING = m_data.substr(0, END);
++        m_data.remove_prefix(END + 1);
++        return STRING;
++    }
++
++    bool skip(size_t bytes) {
++        if (m_data.size() < bytes)
++            return false;
++        m_data.remove_prefix(bytes);
++        return true;
++    }
++
++  private:
++    std::string_view m_data;
++};
++
++// The value of appinfo > common > type
++static std::optional<std::string_view> findType(CReader tree, const std::vector<std::string_view>& names) {
++    constexpr std::array<std::string_view, 2> PARENTS = {"appinfo", "common"};
++    std::vector<std::string_view>             path;
++
++    while (true) {
++        const auto TYPE = tree.number<uint8_t>();
++        if (!TYPE)
++            return std::nullopt;
++
++        if (*TYPE == VALUE_TREE_END) {
++            if (path.empty())
++                return std::nullopt;
++            path.pop_back();
++            continue;
++        }
++
++        const auto KEY = tree.number<uint32_t>();
++        if (!KEY || *KEY >= names.size())
++            return std::nullopt;
++
++        switch (*TYPE) {
++            case VALUE_TREE: path.emplace_back(names[*KEY]); break;
++            case VALUE_STRING: {
++                const auto VALUE = tree.string();
++                if (!VALUE)
++                    return std::nullopt;
++                if (names[*KEY] == "type" && std::ranges::equal(path, PARENTS))
++                    return VALUE;
++                break;
++            }
++            case VALUE_INT:
++            case VALUE_FLOAT:
++            case VALUE_POINTER:
++            case VALUE_COLOR:
++                if (!tree.skip(4))
++                    return std::nullopt;
++                break;
++            case VALUE_UINT64:
++            case VALUE_INT64:
++                if (!tree.skip(8))
++                    return std::nullopt;
++                break;
++            default: return std::nullopt;
++        }
++    }
++}
++
++static std::optional<std::string_view> typeInFile(std::string_view file, uint32_t appId) {
++    const auto HEADER = CReader(file).number<SHeader>();
++    if (!HEADER || HEADER->magic != MAGIC || HEADER->version != VERSION || HEADER->shardCount != SHARD_COUNT || HEADER->shard != shardOf(appId))
++        return std::nullopt;
++
++    file.remove_prefix(sizeof(SHeader));
++    if (HEADER->indexSize != uint64_t{HEADER->appCount} * ENTRY_SIZE || file.size() != uint64_t{HEADER->indexSize} + HEADER->namesSize + HEADER->dataSize)
++        return std::nullopt;
++
++    const auto INDEX = file.substr(0, HEADER->indexSize);
++    const auto DATA  = file.substr(size_t{HEADER->indexSize} + HEADER->namesSize);
++
++    for (size_t at = 0; at < INDEX.size(); at += ENTRY_SIZE) {
++        const auto ENTRY = CReader(INDEX.substr(at)).number<SIndexEntry>();
++        if (!ENTRY || ENTRY->appId != appId)
++            continue;
++
++        if (ENTRY->offset > DATA.size() || ENTRY->size > DATA.size() - ENTRY->offset)
++            return std::nullopt;
++
++        std::vector<std::string_view> names;
++        CReader                       nameReader(file.substr(HEADER->indexSize, HEADER->namesSize));
++        while (const auto NAME = nameReader.string()) {
++            names.emplace_back(*NAME);
++        }
++
++        CReader tree(DATA.substr(ENTRY->offset, ENTRY->size));
++        if (!tree.skip(CHECKSUM_SIZE))
++            return std::nullopt;
++        return findType(tree, names);
++    }
++
++    return std::nullopt;
++}
++
++std::optional<std::string> SteamApps::typeOf(uint32_t appId) {
++    const auto HOME = getenv("HOME");
++    if (!HOME)
++        return std::nullopt;
++
++    // the last is the Flatpak
++    for (const auto& root : {".steam/steam", ".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam"}) {
++        std::ifstream file(std::filesystem::path(HOME) / root / "appcache/appinfo" / std::format("appinfo_{:02x}.vdf", shardOf(appId)), std::ios::binary);
++        if (!file.good())
++            continue;
++
++        const std::string CONTENT((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
++        if (const auto TYPE = typeInFile(CONTENT, appId)) {
++            std::string type(*TYPE);
++            std::ranges::transform(type, type.begin(), [](unsigned char c) { return std::tolower(c); });
++            return type;
++        }
++    }
++
++    return std::nullopt;
++}
+--- /dev/null
++++ b/src/finders/desktop/SteamApps.hpp
+@@ -0,0 +1,11 @@
++#pragma once
++
++#include <cstdint>
++#include <optional>
++#include <string>
++
++namespace SteamApps {
++    // What Steam calls the app, in lower case: "game", "application", "tool", "demo" and
++    // so on. Empty if unknown: Steam doesn't document its cache, and has changed it before.
++    std::optional<std::string> typeOf(uint32_t appId);
++}
 --- a/src/query/QueryProcessor.cpp
 +++ b/src/query/QueryProcessor.cpp
 @@ -38,6 +38,19 @@ static std::pair<IFinder*, bool> finderForPrefix(const char x) {
@@ -507,7 +764,7 @@ installed. Also keep the space for a missing icon.
  CUI::~CUI() = default;
  
 +void CUI::createFilters() {
-+    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F1  Apps", "F2  Terminal apps", "F3  Steam games"};
++    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F1  Apps", "F2  Settings", "F3  Games"};
 +
 +    m_filtersLayout = Hyprtoolkit::CRowLayoutBuilder::begin()
 +                          ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, FILTERS_HEIGHT}})
@@ -535,8 +792,8 @@ installed. Also keep the space for a missing icon.
 +        });
 +
 +        filter.background->addChild(filter.label);
-+        // setWindowOpen adds the one for Steam
-+        if (i != APP_SOURCE_STEAM)
++        // setWindowOpen adds the one for games
++        if (i != APP_SOURCE_GAMES)
 +            m_filtersLayout->addChild(filter.background);
 +        setFilter(sc<eAppSource>(i), true);
 +    }
@@ -625,13 +882,13 @@ installed. Also keep the space for a missing icon.
 +        ->commence();
 +}
 +
-+void CUI::setSteamFilterAdded(bool added) {
-+    if (added == m_steamFilterAdded)
++void CUI::setGamesFilterAdded(bool added) {
++    if (added == m_gamesFilterAdded)
 +        return;
 +
-+    m_steamFilterAdded = added;
++    m_gamesFilterAdded = added;
 +
-+    const auto& BACKGROUND = m_filters.at(APP_SOURCE_STEAM).background;
++    const auto& BACKGROUND = m_filters.at(APP_SOURCE_GAMES).background;
 +    if (added)
 +        m_filtersLayout->addChild(BACKGROUND);
 +    else
@@ -639,7 +896,7 @@ installed. Also keep the space for a missing icon.
 +}
 +
 +void CUI::toggleFilter(eAppSource source) {
-+    if (m_view == RESULTS_VIEW_PLAIN || (source == APP_SOURCE_STEAM && !m_steamFilterAdded))
++    if (m_view == RESULTS_VIEW_PLAIN || (source == APP_SOURCE_GAMES && !m_gamesFilterAdded))
 +        return;
 +
 +    setFilter(source, !g_desktopFinder->sourceShown(source));
@@ -719,8 +976,8 @@ installed. Also keep the space for a missing icon.
 +            setFilter(sc<eAppSource>(i), true);
 +        }
 +
-+        // Steam can be installed or removed while the launcher runs
-+        setSteamFilterAdded(g_desktopFinder->steamInstalled());
++        // Games can be installed or removed while the launcher runs
++        setGamesFilterAdded(g_desktopFinder->hasGames());
 +
 +        updateResults({}, g_queryProcessor->emptyView());
  
@@ -866,7 +1123,7 @@ installed. Also keep the space for a missing icon.
 +    void                                  createHome();
 +    void                                  setView(eResultsView view);
 +    void                                  setFilter(eAppSource source, bool shown);
-+    void                                  setSteamFilterAdded(bool added);
++    void                                  setGamesFilterAdded(bool added);
 +    void                                  toggleFilter(eAppSource source);
 +    void                                  moveActive(int rows);
 +    void                                  switchColumn(bool right);
@@ -879,7 +1136,7 @@ installed. Also keep the space for a missing icon.
  
 +    SP<Hyprtoolkit::CRowLayoutElement>    m_filtersLayout;
 +    std::array<SFilter, APP_SOURCE_COUNT> m_filters;
-+    bool                                  m_steamFilterAdded = false;
++    bool                                  m_gamesFilterAdded = false;
 +
 +    SP<Hyprtoolkit::CRowLayoutElement>    m_homeLayout;
 +    std::array<SColumn, 2>                m_homeColumns;

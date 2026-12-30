@@ -39,15 +39,19 @@ This needs `show_apps_on_open = 1`, which is set in
 | Key | Kind | Recognised by |
 |---|---|---|
 | F2 | Apps | Everything else |
-| F3 | Terminal apps | `Terminal=true` in the desktop entry |
-| F4 | Steam games | A `steam://rungameid/` address in the command |
+| F3 | Settings | The category `Settings` in the desktop entry |
+| F4 | Games | The category `Game`, or a `steam://rungameid/` address in the command |
 
 These are the keys with all patches applied. With `home.patch` alone they are F1 to F3, as
 `all-apps.patch` takes F1.
 
-The Steam filter is only there if Steam is installed, which means that `steam.desktop` or
-`com.valvesoftware.Steam.desktop` (the Flatpak) is among the desktop entries. This is checked each time
-the launcher opens.
+Steam gives every shortcut the category `Game`, even for apps such as Godot Engine. For these the
+launcher looks up the type in Steam's own cache (`appcache/appinfo`), and applications and tools count as
+apps. Steam doesn't document that cache and has changed it before. If the launcher can't read it, a Steam
+shortcut counts as a game.
+
+Steam is not needed. The Games filter is only there if at least one app is a game, from Steam or not,
+which is checked each time the launcher opens.
 
 They apply to the home view and to searches for apps, and are all on again each time the launcher
 opens. Other lists, such as the clipboard menu, don't have them.
