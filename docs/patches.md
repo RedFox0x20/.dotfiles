@@ -14,6 +14,8 @@ with `pkgs.callPackage ../../pkgs/hyprlauncher { }`.
 
 Patched programs are compiled on this computer, as the public binary cache only has the originals.
 
+To use them outside this configuration, see [Using the patches in your own flake](using-patches.md).
+
 ## hyprlauncher
 
 The patches apply in this order, and each builds on the ones before it.
