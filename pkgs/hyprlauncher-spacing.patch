@@ -1,0 +1,79 @@
+hyprlauncher has no settings for its spacing. Make the rows and the search box
+taller, and add space around and between them.
+
+--- a/src/ui/ResultButton.cpp
++++ b/src/ui/ResultButton.cpp
+@@ -7,7 +7,7 @@
+     const auto FONT_SIZE = Hyprtoolkit::CFontSize{Hyprtoolkit::CFontSize::HT_FONT_TEXT}.ptSize();
+     m_lastFontSize       = FONT_SIZE;
+ 
+-    const auto BG_HEIGHT = (FONT_SIZE * 2.F) + 4.F;
++    const auto BG_HEIGHT = (FONT_SIZE * 2.F) + 16.F;
+ 
+     m_background = Hyprtoolkit::CRectangleBuilder::begin()
+                        ->color([]() {
+@@ -20,14 +20,14 @@
+                        ->commence();
+ 
+     m_container =
+-        Hyprtoolkit::CRowLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(4)->commence();
+-    m_container->setMargin(4);
++        Hyprtoolkit::CRowLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(12)->commence();
++    m_container->setMargin(8);
+ 
+     m_icon            = Hyprtoolkit::CImageBuilder::begin()
+-                            ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {0.7F * BG_HEIGHT, 0.7F * BG_HEIGHT}})
++                            ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {0.6F * BG_HEIGHT, 0.6F * BG_HEIGHT}})
+                             ->commence();
+     m_iconPlaceholder = Hyprtoolkit::CNullBuilder::begin()
+-                            ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {0.7F * BG_HEIGHT, 0.7F * BG_HEIGHT}})
++                            ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {0.6F * BG_HEIGHT, 0.6F * BG_HEIGHT}})
+                             ->commence();
+     m_icon->setPositionMode(Hyprtoolkit::IElement::HT_POSITION_ABSOLUTE);
+     m_icon->setPositionFlag(Hyprtoolkit::IElement::HT_POSITION_FLAG_VCENTER, true);
+@@ -103,7 +103,7 @@
+ 
+     const auto FONT_SIZE = Hyprtoolkit::CFontSize{Hyprtoolkit::CFontSize::HT_FONT_TEXT}.ptSize();
+ 
+-    m_background->rebuild()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, (FONT_SIZE * 2.F) + 4.F}})->commence();
++    m_background->rebuild()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, (FONT_SIZE * 2.F) + 16.F}})->commence();
+ 
+     m_lastFontSize = FONT_SIZE;
+ }
+--- a/src/ui/UI.cpp
++++ b/src/ui/UI.cpp
+@@ -31,13 +31,13 @@
+                        ->commence();
+ 
+     m_layout =
+-        Hyprtoolkit::CColumnLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(4)->commence();
+-    m_layout->setMargin(4);
++        Hyprtoolkit::CColumnLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(10)->commence();
++    m_layout->setMargin(12);
+ 
+     m_inputBox = Hyprtoolkit::CTextboxBuilder::begin()
+                      ->placeholder(I18n::localize(I18n::TXT_KEY_SEARCH_SOMETHING, {}))
+                      ->onTextEdited([this](SP<Hyprtoolkit::CTextboxElement>, const std::string& query) { scheduleQueryUpdate(query); })
+-                     ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, 28.F}})
++                     ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, 40.F}})
+                      ->multiline(false)
+                      ->commence();
+ 
+@@ -55,7 +55,7 @@
+     m_scrollArea->setGrow(true);
+ 
+     m_resultsLayout =
+-        Hyprtoolkit::CColumnLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_AUTO, {1, 1}})->gap(2)->commence();
++        Hyprtoolkit::CColumnLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_AUTO, {1, 1}})->gap(4)->commence();
+ 
+     m_background->addChild(m_layout);
+ 
+@@ -210,7 +210,7 @@
+ 
+     // fit the scroll area
+     const float CURRENT_SCROLL_Y = m_scrollArea->getCurrentScroll().y;
+-    const float BUTTON_HEIGHT    = m_resultButtons[0]->m_background->size().y + 2 /* gap */;
++    const float BUTTON_HEIGHT    = m_resultButtons[0]->m_background->size().y + 4 /* gap */;
+ 
+     const float MIN_SCROLL_TO_SEE = (BUTTON_HEIGHT * (m_activeElementId + 1)) - (m_scrollArea->size().y);
+     const float MAX_SCROLL_TO_SEE = (BUTTON_HEIGHT * m_activeElementId);

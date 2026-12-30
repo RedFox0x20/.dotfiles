@@ -8,6 +8,17 @@
 }:
 
 let
+  # With more space around everything, for which there are no settings
+  hyprlauncher =
+    (pkgs.hyprlauncher.override {
+      hyprtoolkit = pkgs.hyprtoolkit.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ../../pkgs/hyprtoolkit-textbox-padding.patch ];
+      });
+    }).overrideAttrs
+      (old: {
+        patches = (old.patches or [ ]) ++ [ ../../pkgs/hyprlauncher-spacing.patch ];
+      });
+
   screenshot = pkgs.writeShellApplication {
     name = "screenshot";
     runtimeInputs = with pkgs; [
@@ -38,10 +49,10 @@ let
 
   clipboard-menu = pkgs.writeShellApplication {
     name = "clipboard-menu";
-    runtimeInputs = with pkgs; [
-      cliphist
+    runtimeInputs = [
+      pkgs.cliphist
       hyprlauncher
-      wl-clipboard
+      pkgs.wl-clipboard
     ];
     text = ''
       choice="$(cliphist list | hyprlauncher --dmenu)"
@@ -123,6 +134,12 @@ in
     font_size = 12
     font_family_monospace = JetBrainsMono Nerd Font
     icon_theme = breeze-dark
+  '';
+  # Tall enough for nine results
+  xdg.configFile."hypr/hyprlauncher.conf".text = ''
+    ui {
+      window_size = 640 480
+    }
   '';
 
   # Steam puts the icons of its games in ~/.local/share/icons/hicolor, which

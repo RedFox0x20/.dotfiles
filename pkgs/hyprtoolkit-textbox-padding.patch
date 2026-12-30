@@ -1,0 +1,14 @@
+Add space around the text in the search box of hyprlauncher, so that it lines up
+with the icons of the results.
+
+--- a/src/element/textbox/Textbox.cpp
++++ b/src/element/textbox/Textbox.cpp
+@@ -53,7 +53,7 @@
+                      ->commence();
+ 
+     m_impl->bgInnerCont = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
+-    m_impl->bgInnerCont->setMargin(3);
++    m_impl->bgInnerCont->setMargin(8);
+ 
+     m_impl->selectBgCont = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
+     m_impl->selectBgCont->setPositionMode(HT_POSITION_ABSOLUTE);
