@@ -24,6 +24,11 @@
         modules = [ ./hosts/nixos ];
       };
 
+      # The patched app launcher, for use outside this configuration
+      packages.x86_64-linux.hyprlauncher =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/hyprlauncher
+          { };
+
       # For scripts/preview.sh
       packages.x86_64-linux.hyprlauncher-preview =
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/hyprlauncher
