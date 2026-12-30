@@ -100,10 +100,48 @@ ShellRoot {
       }
     }
 
+    Rectangle {
+      id: usage
+
+      readonly property var items: [
+        { label: "CPU", usage: 7, temperature: 60, hot: 90 },
+        { label: "GPU", usage: 100, temperature: 88, hot: 85 },
+        { label: "RAM", usage: 48, full: 90 },
+        { label: "/", usage: 93, temperature: 40, full: 90, hot: 75 },
+        { label: "Holiday <photos> 2026", usage: 57, full: 90, hot: 75 }
+      ]
+
+      visible: root.view === "usage"
+      width: 640
+      height: 96
+      color: "#000000"
+
+      Column {
+        x: 12
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
+
+        // Enough room, without temperatures, and too little room
+        Repeater {
+          model: [600, 480, 300]
+
+          UsageText {
+            required property int modelData
+
+            items: usage.items
+            availableWidth: modelData
+            foreground: "#e6e8ee"
+            mutedColor: "#8b91a3"
+            failedColor: "#ff6b6b"
+          }
+        }
+      }
+    }
+
     Timer {
       interval: 300
       running: true
-      onTriggered: ({ mic: mic, services: services }[root.view] ?? menu).grabToImage(result => {
+      onTriggered: ({ mic: mic, services: services, usage: usage }[root.view] ?? menu).grabToImage(result => {
         const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
         console.log(saved ? "Preview saved" : "Could not save the preview");
         Qt.quit();

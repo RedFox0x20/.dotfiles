@@ -1,5 +1,5 @@
-// A simple top bar: workspaces, services, clock, addresses, volume, microphone and
-// tray. Also the power menu.
+// A simple top bar: workspaces, services, system usage, clock, drives, addresses,
+// volume, microphone and tray. Also the power menu.
 //
 // Show or hide it with Super+B (hypr/hyprland.lua), or from a terminal:
 //   qs ipc call bar toggle|open|close
@@ -111,6 +111,11 @@ ShellRoot {
     id: status
     active: root.barVisible
     showProviders: root.openServicePanels > 0
+  }
+
+  SystemUsage {
+    id: usage
+    active: root.barVisible
   }
 
   readonly property PwNode sink: Pipewire.defaultAudioSink
@@ -277,14 +282,42 @@ ShellRoot {
         }
       }
 
+      // Processor, graphics card and memory
+      UsageText {
+        anchors.left: indicators.right
+        anchors.leftMargin: 20
+        anchors.verticalCenter: parent.verticalCenter
+        items: usage.system
+        availableWidth: clockText.x - x - 20
+        foreground: root.foreground
+        mutedColor: root.muted
+        failedColor: root.failed
+      }
+
       // Clock
       BarText {
+        id: clockText
+
         anchors.centerIn: parent
         color: root.foreground
         text: Qt.formatDateTime(clock.date, "ddd d MMM yy HH:mm")
       }
 
+      // Drives
+      UsageText {
+        anchors.right: controls.left
+        anchors.rightMargin: 14
+        anchors.verticalCenter: parent.verticalCenter
+        items: usage.drives
+        availableWidth: controls.x - 14 - (clockText.x + clockText.width) - 14
+        foreground: root.foreground
+        mutedColor: root.muted
+        failedColor: root.failed
+      }
+
       Row {
+        id: controls
+
         anchors.right: parent.right
         anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
@@ -302,7 +335,7 @@ ShellRoot {
 
         AddressText {
           anchors.verticalCenter: parent.verticalCenter
-          label: "Tailscale"
+          label: bar.width < 2400 ? "TS" : "Tailscale" // leaves room for the drives
           address: status.tailscaleAddress
           foreground: root.foreground
           mutedColor: root.muted

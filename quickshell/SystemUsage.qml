@@ -1,0 +1,51 @@
+// How busy the processor, graphics card, memory and drives are, and how warm.
+// Measured by system-usage.py.
+import Quickshell
+import Quickshell.Io
+import QtQuick
+
+Scope {
+  id: root
+
+  // Off while nothing shows the information
+  property bool active: true
+
+  property var usage: ({})
+
+  // For UsageText.qml. The limits are where the text turns red.
+  readonly property var system: [
+    { label: "CPU", usage: usage.cpu?.usage, temperature: usage.cpu?.temperature, hot: 90 },
+    { label: "GPU", usage: usage.gpu?.usage, temperature: usage.gpu?.temperature, hot: 85 },
+    { label: "RAM", usage: usage.memory?.usage, full: 90 }
+  ].filter(item => typeof item.usage === "number")
+
+  readonly property var drives: (usage.drives ?? []).map(drive =>
+    ({ label: drive.name, usage: drive.usage, temperature: drive.temperature, full: 90, hot: 75 }))
+
+  onActiveChanged: monitor.running = active
+
+  Process {
+    id: monitor
+    running: true
+    command: ["python3", Quickshell.shellPath("system-usage.py")]
+    stdout: SplitParser {
+      onRead: line => {
+        try {
+          root.usage = JSON.parse(line);
+        } catch (error) {
+          console.warn("Unexpected output of system-usage.py:", line);
+        }
+      }
+    }
+    onExited: {
+      root.usage = {}; // rather than old values
+      if (root.active) restart.start();
+    }
+  }
+
+  Timer {
+    id: restart
+    interval: 5000
+    onTriggered: monitor.running = root.active
+  }
+}
