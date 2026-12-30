@@ -1,7 +1,7 @@
 """Print how busy this computer is every few seconds, as one line of JSON:
 
   {"cpu": {"usage": 12, "temperature": 60}, "gpu": {"usage": 5, "temperature": 50},
-   "memory": {"usage": 48}, "drives": [{"name": "/", "usage": 70, "temperature": 40}]}
+   "memory": {"usage": 48}, "drives": [{"name": "/", "usage": 70}]}
 
 Usage is in percent, temperatures in degrees Celsius. Values that can't be read are
 null. Only NVIDIA graphics cards are supported. Used by SystemUsage.qml.
@@ -17,7 +17,6 @@ import time
 INTERVAL = 2  # seconds
 
 CPU_SENSORS = ("k10temp", "coretemp")
-DRIVE_SENSORS = ("nvme", "drivetemp")
 BOOT_PARTITIONS = ("/boot", "/boot/efi", "/efi")
 
 
@@ -29,17 +28,13 @@ def read(path):
         return ""
 
 
-def sensors(names):
-    """The directory and device of each sensor chip with one of these names"""
-    for directory in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
-        if read(f"{directory}/name") in names:
-            yield directory, os.path.realpath(f"{directory}/device")
-
-
-def temperature(directory):
-    # The first sensor is the main one: Tctl, Package or Composite
-    value = read(f"{directory}/temp1_input")
-    return round(int(value) / 1000) if value else None
+def cpu_temperature():
+    for directory in glob.glob("/sys/class/hwmon/hwmon*"):
+        if read(f"{directory}/name") in CPU_SENSORS:
+            # The first sensor is the main one: Tctl or Package
+            value = read(f"{directory}/temp1_input")
+            return round(int(value) / 1000) if value else None
+    return None
 
 
 def cpu_times():
@@ -52,7 +47,7 @@ def cpu(before, after):
     idle, total = after[0] - before[0], after[1] - before[1]
     return {
         "usage": max(0, min(100, round(100 * (1 - idle / total)))) if total > 0 else None,
-        "temperature": next((temperature(path) for path, _ in sensors(CPU_SENSORS)), None),
+        "temperature": cpu_temperature(),
     }
 
 
@@ -90,9 +85,8 @@ def mounts():
 
 
 def drives():
-    chips = list(sensors(DRIVE_SENSORS))
     result = []
-    for device, path in sorted(mounts().items(), key=lambda mount: mount[1]):
+    for path in sorted(mounts().values()):
         try:
             space = os.statvfs(path)
         except OSError:
@@ -100,12 +94,10 @@ def drives():
         used = space.f_blocks - space.f_bfree
         if used + space.f_bavail == 0:
             continue
-        block = os.path.realpath(f"/sys/dev/block/{device}")
         result.append({
             # Removable drives are in /run/media/<user>
             "name": os.path.basename(path) if path.startswith("/run/media/") else path,
             "usage": round(100 * used / (used + space.f_bavail)),
-            "temperature": next((temperature(chip) for chip, drive in chips if block.startswith(f"{drive}/")), None),
         })
     return result
 

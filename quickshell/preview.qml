@@ -107,8 +107,8 @@ ShellRoot {
         { label: "CPU", usage: 7, temperature: 60, hot: 90 },
         { label: "GPU", usage: 100, temperature: 88, hot: 85 },
         { label: "RAM", usage: 48, full: 90 },
-        { label: "/", usage: 93, temperature: 40, full: 90, hot: 75 },
-        { label: "Holiday <photos> 2026", usage: 57, full: 90, hot: 75 }
+        { label: "/", usage: 93, full: 90 },
+        { label: "Holiday <photos> 2026", usage: 57, full: 90 }
       ]
 
       visible: root.view === "usage"
@@ -123,7 +123,7 @@ ShellRoot {
 
         // Enough room, without temperatures, and too little room
         Repeater {
-          model: [600, 480, 300]
+          model: [600, 540, 300]
 
           UsageText {
             required property int modelData
