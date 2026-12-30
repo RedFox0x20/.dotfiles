@@ -135,10 +135,14 @@ in
     font_family_monospace = JetBrainsMono Nerd Font
     icon_theme = breeze-dark
   '';
-  # Tall enough for nine results
   xdg.configFile."hypr/hyprlauncher.conf".text = ''
     ui {
+      # Tall enough for nine results
       window_size = 640 480
+    }
+    finders {
+      # Runs the apps that need a terminal (Terminal=true in their desktop entry)
+      desktop_terminal = kitty
     }
   '';
 
