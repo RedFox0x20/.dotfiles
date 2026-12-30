@@ -14,7 +14,7 @@ disks, monitors, network and keys before using it elsewhere.
 | | |
 |---|---|
 | Window manager | Hyprland, started through UWSM and configured in Lua |
-| Bar and power menu | [Quickshell](https://quickshell.org), written for this setup |
+| Bar, power menu, screenshots | [Quickshell](https://quickshell.org), written for this setup |
 | App launcher | hyprlauncher, patched with a home view, filters, a list of all apps (F4) and more spacing |
 | Lock and idle | hyprlock and hypridle: locks after 10 minutes, then turns the screens off |
 | Login | greetd with tuigreet |
@@ -25,6 +25,8 @@ disks, monitors, network and keys before using it elsewhere.
 
 - The bar shows workspaces, system usage, drives, addresses, volume, the microphone and the tray.
   It also shows the SSH and VNC servers and the key agents, and can start and stop them.
+- Screenshots are saved in `~/Pictures/Screenshots` and copied. Recordings are saved in
+  `~/Videos/Recordings`; the bar shows their length, and stops them with a click.
 - Each monitor has its own workspaces 1 to 10.
 - Brave, Discord and Steam open at login, each in its own place.
 
@@ -77,7 +79,8 @@ The rest are in [hypr/hyprland.lua](hypr/hyprland.lua).
 | Super+1 to 0 | Go to a workspace of this monitor; with Shift, move the window there |
 | Super+S | Scratchpad; with Shift, move the window there |
 | Super+Shift+V | Clipboard history |
-| Print, Shift+Print | Screenshot of an area, or of the whole desktop |
+| Print | Take a screenshot or record: an area, a window, or a desktop |
+| Shift+Print | Screenshot of all desktops at once |
 | Super+Shift+C | Pick a color from the screen and copy it |
 | Super+L, Super+Escape | Lock, power menu |
 | Super+B | Show or hide the bar |
@@ -131,7 +134,7 @@ Changes in `hypr/` and `quickshell/` apply as soon as a file is saved, without a
 | [home/red/](home/red) | This user: programs, keys, apps that start at login |
 | [modules/nixos/](modules/nixos) | System half of each program, to share between computers |
 | [modules/home/](modules/home) | User half of each program |
-| [hypr/](hypr), [quickshell/](quickshell) | Hyprland, and the bar with the power menu |
+| [hypr/](hypr), [quickshell/](quickshell) | Hyprland, and the bar with the power menu and screenshots |
 | [pkgs/](pkgs) | Patches for hyprlauncher and TigerVNC, and rules for a Keychron keyboard |
 | [scripts/](scripts) | The commands above, and helpers that the modules package |
 | [examples/hyprlauncher/](examples/hyprlauncher) | A flake that uses the patched hyprlauncher outside this setup |

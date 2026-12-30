@@ -6,35 +6,6 @@
   ...
 }:
 
-let
-  screenshot = pkgs.writeShellApplication {
-    name = "screenshot";
-    runtimeInputs = with pkgs; [
-      coreutils
-      grim
-      libnotify
-      slurp
-      wl-clipboard
-    ];
-    text = ''
-      # Usage: screenshot area|screen
-      dir="$HOME/Pictures/Screenshots"
-      mkdir -p "$dir"
-      file="$dir/$(date +%Y-%m-%d_%H-%M-%S).png"
-
-      if [[ "''${1:-area}" == area ]]; then
-        # Escape cancels the selection
-        region="$(slurp)" || exit 0
-        grim -g "$region" "$file"
-      else
-        grim "$file"
-      fi
-
-      wl-copy --type image/png < "$file"
-      notify-send --icon "$file" "Screenshot saved and copied" "$file"
-    '';
-  };
-in
 {
   imports = [ ./dotfiles.nix ];
 
@@ -59,7 +30,6 @@ in
     pkgs.brightnessctl
     pkgs.playerctl
     pkgs.xrandr # sets the X11 primary monitor
-    screenshot
   ];
 
   services.hyprpolkitagent.enable = true;

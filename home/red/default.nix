@@ -8,6 +8,7 @@
     ./keys.nix
 
     ../../modules/home/bash.nix
+    ../../modules/home/capture.nix
     ../../modules/home/claude-code.nix
     ../../modules/home/clipboard.nix
     ../../modules/home/direnv.nix

@@ -335,13 +335,13 @@ hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 
 -- "clipboard-menu" and "screenshot" are defined in modules/home (clipboard.nix and
--- hyprland.nix)
+-- capture.nix)
 hl.bind(mainMod .. " + B",         hl.dsp.exec_cmd("qs ipc call bar toggle")) -- show/hide the bar
 hl.bind(mainMod .. " + Escape",    hl.dsp.exec_cmd("qs ipc call powermenu toggle")) -- lock, sleep, log out, reboot, shut down
 hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("loginctl lock-session"))
 hl.bind(mainMod .. " + N",         hl.dsp.exec_cmd("makoctl dismiss --all"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("clipboard-menu"))
-hl.bind("Print",                   hl.dsp.exec_cmd("screenshot area"))
+hl.bind("Print",                   hl.dsp.exec_cmd("screenshot")) -- choose what to capture or record
 hl.bind("SHIFT + Print",           hl.dsp.exec_cmd("screenshot screen"))
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("hyprpicker -a")) -- pick a color and copy it
 
@@ -445,6 +445,15 @@ hl.window_rule({
 --     no_anim = true,
 -- })
 -- overlayLayerRule:set_enabled(false)
+
+-- The screenshot interface (quickshell/Capture.qml) has to be gone before the picture
+-- is taken, so it must not fade out
+hl.layer_rule({
+    name  = "no-anim-capture",
+    match = { namespace = "^capture$" },
+
+    no_anim = true,
+})
 
 -- Hyprland-run windowrule
 hl.window_rule({

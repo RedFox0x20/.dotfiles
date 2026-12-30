@@ -1,4 +1,4 @@
-// Renders the power menu or part of the bar to an image, without showing a window. Used by scripts/preview.sh; the bar doesn't load this file.
+// Renders the power menu, the screenshot interface or part of the bar to an image, without showing a window. Used by scripts/preview.sh; the bar doesn't load this file.
 import Quickshell
 import QtQuick
 
@@ -28,6 +28,69 @@ ShellRoot {
       muted: "#8b91a3"
       accent: "#ff8cc6"
       current: Number(Quickshell.env("PREVIEW_SELECTED") ?? 0)
+    }
+
+    // With made-up windows, on a single monitor
+    Rectangle {
+      id: capture
+
+      readonly property string shownState: Quickshell.env("PREVIEW_SELECTED") ?? ""
+
+      visible: root.view === "capture"
+      width: 1600
+      height: 900
+      color: "#000000"
+
+      CaptureSession {
+        id: captureSession
+
+        monitors: [{ name: "DP-1", x: 0, y: 0, width: 1600, height: 900 }]
+        windows: [
+          { x: 22, y: 54, width: 900, height: 824 },
+          { x: 938, y: 54, width: 640, height: 824 }
+        ]
+        recording: capture.shownState === "recording"
+        action: ["record", "recording"].includes(capture.shownState) ? "record" : "screenshot"
+        target: ["window", "monitor", "screen"].includes(capture.shownState) ? capture.shownState : "region"
+        dragStart: capture.shownState === "drag" ? { x: 300, y: 200 } : null
+      }
+
+      Repeater {
+        model: captureSession.windows
+
+        Rectangle {
+          required property var modelData
+
+          x: modelData.x
+          y: modelData.y
+          width: modelData.width
+          height: modelData.height
+          radius: 10
+          color: "#4a5a78"
+        }
+      }
+
+      RecordingIndicator {
+        x: 1400
+        y: 6
+        since: Date.now() / 1000 - 3725
+        foreground: "#e6e8ee"
+        failedColor: "#ff6b6b"
+      }
+
+      CaptureOverlay {
+        anchors.fill: parent
+        session: captureSession
+        originX: 0
+        originY: 0
+        showToolbar: true
+        fontFamily: "JetBrainsMono Nerd Font"
+        background: "#1e212a"
+        foreground: "#e6e8ee"
+        muted: "#8b91a3"
+        accent: "#ff8cc6"
+        failed: "#ff6b6b"
+      }
     }
 
     Rectangle {
@@ -141,11 +204,16 @@ ShellRoot {
     Timer {
       interval: 300
       running: true
-      onTriggered: ({ mic: mic, services: services, usage: usage }[root.view] ?? menu).grabToImage(result => {
-        const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
-        console.log(saved ? "Preview saved" : "Could not save the preview");
-        Qt.quit();
-      })
+      onTriggered: {
+        // Not earlier, as Qt first reports a pointer in the corner
+        captureSession.pointer = { x: 1100, y: 640 };
+        const item = { capture: capture, mic: mic, services: services, usage: usage }[root.view] ?? menu;
+        item.grabToImage(result => {
+          const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
+          console.log(saved ? "Preview saved" : "Could not save the preview");
+          Qt.quit();
+        });
+      }
     }
   }
 }

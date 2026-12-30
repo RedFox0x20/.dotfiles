@@ -1,10 +1,13 @@
 // A simple top bar: workspaces, services, system usage, clock, drives, addresses,
-// volume, microphone and tray. Also the power menu.
+// volume, microphone and tray. Also the power menu, and the interface for screenshots
+// and recordings.
 //
 // Show or hide it with Super+B (hypr/hyprland.lua), or from a terminal:
 //   qs ipc call bar toggle|open|close
 // The power menu is on Super+Escape:
 //   qs ipc call powermenu toggle|open|close
+// Screenshots and recordings are on Print:
+//   qs ipc call capture toggle|open|close
 //
 // Tray menus need QApplication. Changing this line needs a restart of the bar:
 //   systemctl --user restart quickshell
@@ -25,7 +28,7 @@ ShellRoot {
 
   // Look
   readonly property int barHeight: 32
-  // Only for the power menu, which needs its icons. The bar uses BarText.qml.
+  // Only for the power menu and Capture.qml, which need its icons. The bar uses BarText.qml.
   readonly property string fontFamily: "JetBrainsMono Nerd Font"
   // Matches the desktop background (misc.background_color in hypr/hyprland.lua)
   readonly property color barBackground: "#000000"
@@ -97,6 +100,16 @@ ShellRoot {
         }
       }
     }
+  }
+
+  Capture {
+    id: capture
+    fontFamily: root.fontFamily
+    background: root.background
+    foreground: root.foreground
+    muted: root.muted
+    accent: root.accent
+    failed: root.failed
   }
 
   SystemClock {
@@ -322,6 +335,15 @@ ShellRoot {
         anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
         spacing: 14
+
+        // The running recording: click to stop
+        RecordingIndicator {
+          anchors.verticalCenter: parent.verticalCenter
+          since: capture.recordingSince
+          foreground: root.foreground
+          failedColor: root.failed
+          onClicked: capture.stopRecording()
+        }
 
         // Addresses on the local network and Tailscale: click to copy
         AddressText {
