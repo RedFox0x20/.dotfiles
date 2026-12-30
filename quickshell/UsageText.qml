@@ -1,7 +1,5 @@
 // Usage and temperatures in the bar, such as "CPU 12% 60°". Leaves out normal
 // temperatures when there isn't enough room.
-pragma ComponentBehavior: Bound
-
 import QtQuick
 
 Item {
@@ -45,40 +43,19 @@ Item {
     return parts.join("&nbsp;");
   }
 
-  component Items: Row {
-    id: row
-
-    required property bool temperatures
-
-    spacing: 14
-
-    Repeater {
-      model: root.items.length // not the items, which would recreate the texts each time
-
-      BarText {
-        id: itemText
-
-        required property int index
-
-        textFormat: Text.StyledText
-        text: root.format(root.items[index], row.temperatures)
-
-        TapHandler {
-          onTapped: root.clicked(root.items[itemText.index].label)
-        }
-      }
-    }
-  }
-
-  Items {
+  UsageRow {
     id: full
     visible: root.fits
-    temperatures: true
+    items: root.items
+    format: item => root.format(item, true)
+    onClicked: label => root.clicked(label)
   }
 
-  Items {
+  UsageRow {
     id: compact
     visible: !root.fits
-    temperatures: false
+    items: root.items
+    format: item => root.format(item, false)
+    onClicked: label => root.clicked(label)
   }
 }
