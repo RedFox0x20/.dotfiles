@@ -140,6 +140,27 @@ pkgs.tigervnc.overrideAttrs (old: {
 
 For another patch or commit, get the hash with `nix store prefetch-file <address>`.
 
+## Updating the patches
+
+How to get a newer version depends on how you added the patches:
+
+| You use | To update |
+|---|---|
+| The `hyprlauncher` package | `nix flake update hyprlauncher-patched` |
+| This repository as a source | `nix flake update redfox-patches` |
+| `fetchurl` | Put the new commit in the address, and replace the hash with the one from `nix store prefetch-file <address>` |
+| A copied file | Download it again |
+
+Run `nix flake update` in the directory of your flake, with the name you gave the input. If the address
+of the input contains a commit, change the commit instead, as the update does not move it.
+
+If you list the patches yourself, update all of those for the same program together, as they can build
+on each other. Also check [which patches need others](#which-patches-need-others) for new ones, which
+you have to add to your list.
+
+Then rebuild with `home-manager switch --flake .` or `sudo nixos-rebuild switch --flake .`, and restart
+the program, as a running copy stays on the old version.
+
 ## If a patch does not apply
 
 The patches are made for the versions that this repository's `flake.lock` pins, listed under
