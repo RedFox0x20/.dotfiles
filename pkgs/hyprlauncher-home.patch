@@ -449,7 +449,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
  
      m_background->addChild(m_layout);
  
-@@ -78,27 +80,183 @@ CUI::CUI(bool open) : m_openByDefault(open) {
+@@ -78,27 +80,186 @@ CUI::CUI(bool open) : m_openByDefault(open) {
  
      m_window->m_rootElement->addChild(m_background);
  
@@ -607,15 +607,18 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
 +    if (!e.down)
 +        return;
 +
++    // once, however long the key is held
++    if (!e.repeat && e.xkbKeysym >= XKB_KEY_F1 && e.xkbKeysym < XKB_KEY_F1 + APP_SOURCE_COUNT) {
++        toggleFilter(sc<eAppSource>(e.xkbKeysym - XKB_KEY_F1));
++        return;
++    }
++
 +    switch (e.xkbKeysym) {
 +        case XKB_KEY_Escape: setWindowOpen(false); break;
 +        case XKB_KEY_Down: moveActive(1); break;
 +        case XKB_KEY_Up: moveActive(-1); break;
 +        case XKB_KEY_Left: switchColumn(false); break;
 +        case XKB_KEY_Right: switchColumn(true); break;
-+        case XKB_KEY_F1: toggleFilter(APP_SOURCE_APPS); break;
-+        case XKB_KEY_F2: toggleFilter(APP_SOURCE_STEAM); break;
-+        case XKB_KEY_F3: toggleFilter(APP_SOURCE_TERMINAL); break;
 +        case XKB_KEY_Return:
 +        case XKB_KEY_KP_Enter: onSelected(); break;
 +        default: break;
@@ -650,7 +653,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
  void CUI::run() {
      m_resultButtons.reserve(MAX_RESULTS_IN_LAUNCHER);
      for (size_t i = 0; i < MAX_RESULTS_IN_LAUNCHER; ++i) {
-@@ -107,6 +265,12 @@ void CUI::run() {
+@@ -107,6 +268,12 @@ void CUI::run() {
          m_resultsLayout->addChild(b->m_background);
      }
  
@@ -663,7 +666,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
      if (m_openByDefault)
          setWindowOpen(true);
  
-@@ -133,7 +297,12 @@ void CUI::setWindowOpen(bool open) {
+@@ -133,7 +300,12 @@ void CUI::setWindowOpen(bool open) {
          m_activateOnQuery = false;
          m_inputBox->rebuild()->defaultText("")->commence();
  
@@ -677,7 +680,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
  
          m_window->open();
  
-@@ -177,7 +346,25 @@ bool CUI::windowOpen() {
+@@ -177,7 +349,25 @@ bool CUI::windowOpen() {
      return m_open;
  }
  
@@ -704,7 +707,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
      const bool ACTIVATE_ON_QUERY = m_activateOnQuery;
      m_queryPending               = false;
      m_activateOnQuery            = false;
-@@ -185,11 +372,22 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
+@@ -185,11 +375,22 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
  
      m_activeElementId = 0;
  
@@ -732,7 +735,7 @@ kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
      }
  
      updateActive();
-@@ -198,19 +396,27 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
+@@ -198,19 +399,27 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
  }
  
  void CUI::updateActive() {

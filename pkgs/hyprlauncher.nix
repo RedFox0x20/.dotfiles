@@ -12,7 +12,10 @@
 
 (hyprlauncher.override {
   hyprtoolkit = hyprtoolkit.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./hyprtoolkit-textbox-padding.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ./hyprtoolkit-textbox-padding.patch
+      ./hyprtoolkit-keys-without-text.patch
+    ];
   });
 }).overrideAttrs
   (old: {
