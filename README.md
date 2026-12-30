@@ -134,6 +134,7 @@ Changes in `hypr/` and `quickshell/` apply as soon as a file is saved, without a
 | [pkgs/](pkgs) | Patches for hyprlauncher and TigerVNC, and rules for a Keychron keyboard |
 | [scripts/](scripts) | The commands above, and helpers that the modules package |
 | [examples/hyprlauncher/](examples/hyprlauncher) | A flake that uses the patched hyprlauncher outside this setup |
+| [docs/](docs) | How the flake works, and what each patch does |
 
 To add a program, create a file in `modules/home` or `modules/nixos`, and import it in
 [home/red/default.nix](home/red/default.nix) or [hosts/nixos/default.nix](hosts/nixos/default.nix).
