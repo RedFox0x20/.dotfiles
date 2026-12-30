@@ -1,0 +1,842 @@
+With general:show_apps_on_open, open on two columns: the recently used apps and the
+commonly used ones, from the history hyprlauncher already keeps. Add filters for the
+kind of app: F1 to F3, or a click. Also keep the space for a missing icon.
+
+--- a/src/finders/Cache.cpp
++++ b/src/finders/Cache.cpp
+@@ -4,6 +4,8 @@
+ #include <filesystem>
+ #include <fstream>
+ #include <chrono>
++#include <ranges>
++#include <unordered_set>
+ 
+ #include <hyprutils/string/String.hpp>
+ #include <hyprutils/string/ConstVarList.hpp>
+@@ -48,6 +50,8 @@ bool CEntryCache::good() {
+ }
+ 
+ uint32_t CEntryCache::getCachedEntry(const std::string& entry) {
++    std::lock_guard lock(m_mutex);
++
+     try {
+         return m_cache.at(entry).value;
+     } catch (...) { ; }
+@@ -55,7 +59,22 @@ uint32_t CEntryCache::getCachedEntry(const std::string& entry) {
+     return 0;
+ }
+ 
++std::vector<std::string> CEntryCache::recentEntries() {
++    std::lock_guard                 lock(m_mutex);
++    std::vector<std::string>        recent;
++    std::unordered_set<std::string> seen;
++
++    for (const auto& s : m_cacheStrings | std::views::reverse) {
++        if (seen.insert(s).second)
++            recent.emplace_back(s);
++    }
++
++    return recent;
++}
++
+ void CEntryCache::incrementCachedEntry(const std::string& entry) {
++    std::lock_guard lock(m_mutex);
++
+     auto& e = m_cache[entry];
+     ++e.value;
+ 
+--- a/src/finders/Cache.hpp
++++ b/src/finders/Cache.hpp
+@@ -5,6 +5,7 @@
+ #include <vector>
+ #include <unordered_map>
+ #include <filesystem>
++#include <mutex>
+ 
+ class CEntryCache {
+   public:
+@@ -15,11 +16,17 @@ class CEntryCache {
+     uint32_t getCachedEntry(const std::string& entry);
+     void     incrementCachedEntry(const std::string& entry);
+ 
++    // every entry once, the last used first
++    std::vector<std::string> recentEntries();
++
+   private:
+     void trimCache();
+     void save();
+ 
+-    bool m_good = false;
++    // the query thread reads the entries, the main thread adds to them
++    std::mutex m_mutex;
++
++    bool       m_good = false;
+ 
+     struct SCacheEntry {
+         uint32_t value = 0;
+--- a/src/finders/IFinder.hpp
++++ b/src/finders/IFinder.hpp
+@@ -13,6 +13,7 @@ struct SFinderResult {
+     SP<IFinderResult>          result;
+     std::optional<std::string> overrideFont;
+     bool                       hasIcon = false;
++    bool                       common  = false; // on the home view: in the column of commonly used apps
+ };
+ 
+ constexpr const size_t MAX_RESULTS_PER_FINDER = 50;
+--- a/src/finders/desktop/DesktopFinder.cpp
++++ b/src/finders/desktop/DesktopFinder.cpp
+@@ -89,6 +89,7 @@ class CDesktopEntry : public IFinderResult {
+     std::string              m_name, m_exec, m_icon, m_stem;
+     std::vector<std::string> m_fuzzables;
+     bool                     m_terminal = false;
++    eAppSource               m_source   = APP_SOURCE_APPS;
+ 
+     uint32_t                 m_frequency = 0;
+ };
+@@ -390,6 +391,10 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+     e->m_name      = NAME;
+     e->m_stem      = std::move(pathStem);
+     e->m_terminal  = TERMINAL;
++    if (TERMINAL)
++        e->m_source = APP_SOURCE_TERMINAL;
++    else if (EXEC.contains("steam://rungameid/"))
++        e->m_source = APP_SOURCE_STEAM;
+     e->m_frequency = m_entryFrequencyCache->getCachedEntry(e->m_name);
+ 
+     // create fuzzable strings. Read: name, generic name, but also keywords.
+@@ -412,48 +417,80 @@ void CDesktopFinder::cacheEntry(const std::filesystem::path& path) {
+     Debug::log(TRACE, "desktop: cached {} with icon {} and exec line of \"{}\"", NAME, ICON, EXEC);
+ }
+ 
+-std::vector<SFinderResult> CDesktopFinder::getResultsForQuery(const std::string& query) {
+-    static auto                PICONSENABLED = Hyprlang::CSimpleConfigValue<Hyprlang::INT>(g_configManager->m_config.get(), "finders:desktop_icons");
++static SFinderResult resultFor(const SP<CDesktopEntry>& entry) {
++    static auto PICONSENABLED = Hyprlang::CSimpleConfigValue<Hyprlang::INT>(g_configManager->m_config.get(), "finders:desktop_icons");
+ 
+-    std::vector<SFinderResult> results;
++    return SFinderResult{
++        .label   = entry->m_name,
++        .icon    = *PICONSENABLED ? entry->m_icon : "",
++        .result  = entry,
++        .hasIcon = true,
++    };
++}
+ 
+-    if (query.empty()) {
+-        // Return all entries sorted by frequency (most used first)
+-        auto sorted = m_desktopEntryCacheGeneric;
+-        std::stable_sort(sorted.begin(), sorted.end(), [](const SP<IFinderResult>& a, const SP<IFinderResult>& b) { return a->frequency() > b->frequency(); });
++void CDesktopFinder::setSourceShown(eAppSource source, bool shown) {
++    m_sourceHidden.at(source) = !shown;
++}
+ 
+-        size_t count = std::min(sorted.size(), sc<size_t>(MAX_RESULTS_PER_FINDER));
+-        results.reserve(count);
++bool CDesktopFinder::sourceShown(eAppSource source) {
++    return !m_sourceHidden.at(source);
++}
+ 
+-        for (size_t i = 0; i < count; ++i) {
+-            const auto p = reinterpretPointerCast<CDesktopEntry>(sorted[i]);
+-            if (!p)
+-                continue;
+-            results.emplace_back(SFinderResult{
+-                .label   = p->m_name,
+-                .icon    = *PICONSENABLED ? p->m_icon : "",
+-                .result  = p,
+-                .hasIcon = true,
+-            });
+-        }
++std::vector<SP<IFinderResult>> CDesktopFinder::shownEntries() {
++    auto entries = m_desktopEntryCacheGeneric;
++    std::erase_if(entries, [this](const auto& e) { return !sourceShown(reinterpretPointerCast<CDesktopEntry>(e)->m_source); });
++    return entries;
++}
+ 
+-        return results;
++std::vector<SFinderResult> CDesktopFinder::getHomeResults() {
++    // The history has names, so the first app with a name stands for it
++    std::unordered_map<std::string, SP<CDesktopEntry>> byName;
++    for (const auto& e : shownEntries()) {
++        byName.try_emplace(e->name(), reinterpretPointerCast<CDesktopEntry>(e));
+     }
+ 
+-    auto fuzzed = Fuzzy::getNResults(m_desktopEntryCacheGeneric, query, MAX_RESULTS_PER_FINDER);
++    std::vector<SP<CDesktopEntry>> used;
++    for (const auto& name : m_entryFrequencyCache->recentEntries()) {
++        if (const auto it = byName.find(name); it != byName.end())
++            used.emplace_back(it->second);
++    }
+ 
+-    results.reserve(fuzzed.size());
++    const size_t               COUNT = std::min(used.size(), MAX_RESULTS_PER_FINDER);
++    std::vector<SFinderResult> results;
++    results.reserve(COUNT * 2);
++
++    for (size_t i = 0; i < COUNT; ++i) {
++        results.emplace_back(resultFor(used[i]));
++    }
++
++    // Stable, so that of apps used equally often, the last used comes first
++    std::ranges::stable_sort(used, std::ranges::greater{}, [](const auto& e) { return e->frequency(); });
++
++    for (size_t i = 0; i < COUNT; ++i) {
++        results.emplace_back(resultFor(used[i])).common = true;
++    }
++
++    return results;
++}
++
++std::vector<SFinderResult> CDesktopFinder::getResultsForQuery(const std::string& query) {
++    auto                           entries = shownEntries();
++    std::vector<SP<IFinderResult>> found;
++
++    if (query.empty()) {
++        // Return all entries sorted by frequency (most used first)
++        std::ranges::stable_sort(entries, std::ranges::greater{}, [](const auto& e) { return e->frequency(); });
++        entries.resize(std::min(entries.size(), MAX_RESULTS_PER_FINDER));
++        found = std::move(entries);
++    } else
++        found = Fuzzy::getNResults(entries, query, MAX_RESULTS_PER_FINDER);
++
++    std::vector<SFinderResult> results;
++    results.reserve(found.size());
+ 
+-    for (const auto& f : fuzzed) {
+-        const auto p = reinterpretPointerCast<CDesktopEntry>(f);
+-        if (!p)
+-            continue;
+-        results.emplace_back(SFinderResult{
+-            .label   = p->m_name,
+-            .icon    = *PICONSENABLED ? p->m_icon : "",
+-            .result  = p,
+-            .hasIcon = true,
+-        });
++    for (const auto& e : found) {
++        if (const auto p = reinterpretPointerCast<CDesktopEntry>(e))
++            results.emplace_back(resultFor(p));
+     }
+ 
+     return results;
+--- a/src/finders/desktop/DesktopFinder.hpp
++++ b/src/finders/desktop/DesktopFinder.hpp
+@@ -3,10 +3,20 @@
+ #include "../IFinder.hpp"
+ 
+ #include <hyprutils/os/FileDescriptor.hpp>
++#include <array>
++#include <atomic>
+ #include <filesystem>
+ #include <unordered_map>
+ #include <unordered_set>
+ 
++// What an app is, for the filters
++enum eAppSource : uint8_t {
++    APP_SOURCE_APPS = 0,
++    APP_SOURCE_STEAM,
++    APP_SOURCE_TERMINAL,
++    APP_SOURCE_COUNT,
++};
++
+ class CDesktopEntry;
+ class CEntryCache;
+ 
+@@ -18,6 +28,12 @@ class CDesktopFinder : public IFinder {
+     virtual std::vector<SFinderResult> getResultsForQuery(const std::string& query);
+     virtual void                       init();
+ 
++    // The recently used apps, then the commonly used ones (SFinderResult::common)
++    std::vector<SFinderResult>         getHomeResults();
++
++    void                               setSourceShown(eAppSource source, bool shown);
++    bool                               sourceShown(eAppSource source);
++
+     Hyprutils::OS::CFileDescriptor     m_inotifyFd;
+ 
+     void                               onInotifyEvent();
+@@ -33,8 +49,11 @@ class CDesktopFinder : public IFinder {
+ 
+     std::vector<std::filesystem::path>                       m_envPaths;
+ 
++    std::array<std::atomic<bool>, APP_SOURCE_COUNT>          m_sourceHidden = {};
++
+     UP<CEntryCache>                                          m_entryFrequencyCache;
+ 
++    std::vector<SP<IFinderResult>>                           shownEntries();
+     void                                                     cacheEntry(const std::filesystem::path& path);
+     void                                                     replantWatch();
+     void                                                     recache();
+--- a/src/query/QueryProcessor.cpp
++++ b/src/query/QueryProcessor.cpp
+@@ -38,6 +38,19 @@ static std::pair<IFinder*, bool> finderForPrefix(const char x) {
+     return {finderForName(*PDEFAULTFINDER), false};
+ }
+ 
++// Whether to show the recently and commonly used apps, given an empty query and no
++// explicit finder
++static bool showHome() {
++    static auto PSHOWONOPEN    = Hyprlang::CSimpleConfigValue<Hyprlang::INT>(g_configManager->m_config.get(), "general:show_apps_on_open");
++    static auto PDEFAULTFINDER = Hyprlang::CSimpleConfigValue<Hyprlang::STRING>(g_configManager->m_config.get(), "finders:default_finder");
++
++    return *PSHOWONOPEN && finderForName(*PDEFAULTFINDER) == g_desktopFinder.get();
++}
++
++static eResultsView viewFor(IFinder* finder) {
++    return finder == g_desktopFinder.get() ? RESULTS_VIEW_APPS : RESULTS_VIEW_PLAIN;
++}
++
+ CQueryProcessor::CQueryProcessor() {
+     m_queryThread = std::thread([this] {
+         while (true) {
+@@ -97,6 +110,13 @@ void CQueryProcessor::selectQueryProvider(const std::string& finder) {
+     ++m_generation;
+ }
+ 
++eResultsView CQueryProcessor::emptyView() {
++    std::lock_guard lock(m_mutex);
++    if (const auto FINDER = m_overrideFinder ? m_overrideFinder : m_selectFinder)
++        return viewFor(FINDER);
++    return showHome() ? RESULTS_VIEW_HOME : RESULTS_VIEW_APPS;
++}
++
+ // Only run on the query thread.
+ void CQueryProcessor::process(SQueryRequest&& request) {
+     std::lock_guard processingLock(m_processingMutex);
+@@ -109,6 +129,11 @@ void CQueryProcessor::process(SQueryRequest&& request) {
+     bool        eat    = false;
+ 
+     if (!FINDER) {
++        if (query.empty() && showHome()) {
++            publishResults(request.generation, g_desktopFinder->getHomeResults(), RESULTS_VIEW_HOME);
++            return;
++        }
++
+         if (query.empty()) {
+             // Only show apps on empty query if configured to do so
+             static auto PSHOWONOPEN = Hyprlang::CSimpleConfigValue<Hyprlang::INT>(g_configManager->m_config.get(), "general:show_apps_on_open");
+@@ -116,7 +141,7 @@ void CQueryProcessor::process(SQueryRequest&& request) {
+                 static auto PDEFAULTFINDER = Hyprlang::CSimpleConfigValue<Hyprlang::STRING>(g_configManager->m_config.get(), "finders:default_finder");
+                 FINDER                     = finderForName(*PDEFAULTFINDER);
+             } else {
+-                publishResults(request.generation, {});
++                publishResults(request.generation, {}, RESULTS_VIEW_APPS);
+                 return;
+             }
+         } else {
+@@ -133,14 +158,14 @@ void CQueryProcessor::process(SQueryRequest&& request) {
+     }
+ 
+     auto RESULTS = FINDER ? FINDER->getResultsForQuery(eat ? query.substr(1) : query) : std::vector<SFinderResult>{};
+-    publishResults(request.generation, std::move(RESULTS));
++    publishResults(request.generation, std::move(RESULTS), viewFor(FINDER));
+ }
+ 
+-void CQueryProcessor::publishResults(uint64_t generation, std::vector<SFinderResult>&& results) {
++void CQueryProcessor::publishResults(uint64_t generation, std::vector<SFinderResult>&& results, eResultsView view) {
+     if (!g_ui || !g_ui->m_backend)
+         return;
+ 
+-    g_ui->m_backend->addIdle([this, generation, results = std::move(results)] mutable {
++    g_ui->m_backend->addIdle([this, generation, view, results = std::move(results)] mutable {
+         bool activate = false;
+ 
+         {
+@@ -151,7 +176,7 @@ void CQueryProcessor::publishResults(uint64_t generation, std::vector<SFinderRes
+                 return;
+             }
+ 
+-            activate = g_ui->updateResults(std::move(results));
++            activate = g_ui->updateResults(std::move(results), view);
+         }
+ 
+         if (activate && g_ui)
+--- a/src/query/QueryProcessor.hpp
++++ b/src/query/QueryProcessor.hpp
+@@ -12,6 +12,7 @@
+ 
+ class IFinder;
+ struct SFinderResult;
++enum eResultsView : uint8_t;
+ 
+ class CQueryProcessor {
+   public:
+@@ -22,6 +23,9 @@ class CQueryProcessor {
+     void overrideQueryProvider(IFinder* finder);
+     void selectQueryProvider(const std::string& finder);
+ 
++    // The view of an empty query, to show until its results are in
++    eResultsView emptyView();
++
+   private:
+     struct SQueryRequest {
+         std::string query;
+@@ -30,7 +34,7 @@ class CQueryProcessor {
+     };
+ 
+     void                         process(SQueryRequest&& request);
+-    void                         publishResults(uint64_t generation, std::vector<SFinderResult>&& results);
++    void                         publishResults(uint64_t generation, std::vector<SFinderResult>&& results, eResultsView view);
+     bool                         isCurrentGeneration(uint64_t generation);
+ 
+     std::condition_variable      m_threadCV;
+--- a/src/ui/ResultButton.cpp
++++ b/src/ui/ResultButton.cpp
+@@ -68,8 +68,11 @@ void CResultButton::setLabel(const std::string& x, const std::string& icon, std:
+     if (const auto FONT_SIZE = Hyprtoolkit::CFontSize{Hyprtoolkit::CFontSize::HT_FONT_TEXT}.ptSize(); FONT_SIZE != m_lastFontSize)
+         updatedFontSize();
+ 
+-    if (icon != m_lastIcon) {
+-        m_lastIcon = canHaveIcon ? icon : "_____NONEXISTENT___ICON_____";
++    // not "", as an app without an icon still gets the space for it
++    const std::string ICON = canHaveIcon ? icon : "_____NONEXISTENT___ICON_____";
++
++    if (ICON != m_lastIcon) {
++        m_lastIcon = ICON;
+ 
+         if (canHaveIcon) {
+             auto iconDescription = g_ui->m_backend->systemIcons()->lookupIcon(icon);
+--- a/src/ui/ResultButton.hpp
++++ b/src/ui/ResultButton.hpp
+@@ -37,5 +37,5 @@ class CResultButton {
+ 
+     bool        m_active       = false;
+     int         m_lastFontSize = 0.F;
+-    std::string m_lastLabel = "", m_lastIcon = "";
++    std::string m_lastLabel = "", m_lastIcon = "_____NONEXISTENT___ICON_____";
+ };
+--- a/src/ui/UI.cpp
++++ b/src/ui/UI.cpp
+@@ -16,6 +16,8 @@ using namespace Hyprutils::String;
+ 
+ constexpr const size_t MAX_RESULTS_IN_LAUNCHER = 50;
+ 
++constexpr const float  WINDOW_MARGIN = 12.F, LAYOUT_GAP = 10.F, INPUT_HEIGHT = 40.F, HR_HEIGHT = 1.F, FILTERS_HEIGHT = 28.F, HEADER_HEIGHT = 24.F, RESULTS_GAP = 4.F;
++
+ CUI::CUI(bool open) : m_openByDefault(open) {
+     static auto PGRABFOCUS  = Hyprlang::CSimpleConfigValue<Hyprlang::INT>(g_configManager->m_config.get(), "general:grab_focus");
+     static auto PWINDOWSIZE = Hyprlang::CSimpleConfigValue<Hyprlang::VEC2>(g_configManager->m_config.get(), "ui:window_size");
+@@ -31,19 +33,19 @@ CUI::CUI(bool open) : m_openByDefault(open) {
+                        ->commence();
+ 
+     m_layout =
+-        Hyprtoolkit::CColumnLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(10)->commence();
+-    m_layout->setMargin(12);
++        Hyprtoolkit::CColumnLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(LAYOUT_GAP)->commence();
++    m_layout->setMargin(WINDOW_MARGIN);
+ 
+     m_inputBox = Hyprtoolkit::CTextboxBuilder::begin()
+                      ->placeholder(I18n::localize(I18n::TXT_KEY_SEARCH_SOMETHING, {}))
+                      ->onTextEdited([this](SP<Hyprtoolkit::CTextboxElement>, const std::string& query) { scheduleQueryUpdate(query); })
+-                     ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, 40.F}})
++                     ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, INPUT_HEIGHT}})
+                      ->multiline(false)
+                      ->commence();
+ 
+     m_hr = Hyprtoolkit::CRectangleBuilder::begin()
+                ->color([this] { return m_backend->getPalette()->m_colors.accent.darken(0.2F); })
+-               ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {0.8F, 1.F}})
++               ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {0.8F, HR_HEIGHT}})
+                ->commence();
+     m_hr->setPositionMode(Hyprtoolkit::IElement::HT_POSITION_ABSOLUTE);
+     m_hr->setPositionFlag(Hyprtoolkit::IElement::HT_POSITION_FLAG_HCENTER, true);
+@@ -55,7 +57,7 @@ CUI::CUI(bool open) : m_openByDefault(open) {
+     m_scrollArea->setGrow(true);
+ 
+     m_resultsLayout =
+-        Hyprtoolkit::CColumnLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_AUTO, {1, 1}})->gap(4)->commence();
++        Hyprtoolkit::CColumnLayoutBuilder::begin()->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_AUTO, {1, 1}})->gap(RESULTS_GAP)->commence();
+ 
+     m_background->addChild(m_layout);
+ 
+@@ -78,27 +80,183 @@ CUI::CUI(bool open) : m_openByDefault(open) {
+ 
+     m_window->m_rootElement->addChild(m_background);
+ 
+-    m_window->m_events.keyboardKey.listenStatic([this](Hyprtoolkit::Input::SKeyboardKeyEvent e) {
+-        if (!e.down)
+-            return;
+-
+-        if (e.xkbKeysym == XKB_KEY_Escape)
+-            setWindowOpen(false);
+-        else if (e.xkbKeysym == XKB_KEY_Down) {
+-            if (m_activeElementId + 1 < m_currentResults.size())
+-                m_activeElementId++;
+-            updateActive();
+-        } else if (e.xkbKeysym == XKB_KEY_Up) {
+-            if (m_activeElementId > 0)
+-                m_activeElementId--;
+-            updateActive();
+-        } else if (e.xkbKeysym == XKB_KEY_Return || e.xkbKeysym == XKB_KEY_KP_Enter)
+-            onSelected();
+-    });
++    m_window->m_events.keyboardKey.listenStatic([this](Hyprtoolkit::Input::SKeyboardKeyEvent e) { onKey(e); });
++
++    createFilters();
++    createHome();
+ }
+ 
+ CUI::~CUI() = default;
+ 
++void CUI::createFilters() {
++    constexpr std::array<const char*, APP_SOURCE_COUNT> LABELS = {"F1  Apps", "F2  Steam games", "F3  Terminal apps"};
++
++    m_filtersLayout = Hyprtoolkit::CRowLayoutBuilder::begin()
++                          ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, FILTERS_HEIGHT}})
++                          ->gap(8)
++                          ->commence();
++
++    for (size_t i = 0; i < m_filters.size(); ++i) {
++        auto& filter = m_filters[i];
++
++        filter.background = Hyprtoolkit::CRectangleBuilder::begin()
++                                ->rounding(m_backend->getPalette()->m_vars.smallRounding)
++                                ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {150.F, 1.F}})
++                                ->commence();
++        filter.label = Hyprtoolkit::CTextBuilder::begin()->text(LABELS[i])->fontSize({Hyprtoolkit::CFontSize::HT_FONT_SMALL})->commence();
++        filter.label->setPositionMode(Hyprtoolkit::IElement::HT_POSITION_ABSOLUTE);
++        filter.label->setPositionFlag(Hyprtoolkit::IElement::HT_POSITION_FLAG_CENTER, true);
++
++        filter.background->setReceivesMouse(true);
++        filter.background->setMouseButton([this, i](Hyprtoolkit::Input::eMouseButton button, bool down) {
++            if (button != Hyprtoolkit::Input::MOUSE_BUTTON_LEFT || !down)
++                return;
++            toggleFilter(sc<eAppSource>(i));
++            // the click took the focus
++            m_inputBox->focus();
++        });
++
++        filter.background->addChild(filter.label);
++        m_filtersLayout->addChild(filter.background);
++        setFilter(sc<eAppSource>(i), true);
++    }
++}
++
++void CUI::createHome() {
++    static auto                          PWINDOWSIZE = Hyprlang::CSimpleConfigValue<Hyprlang::VEC2>(g_configManager->m_config.get(), "ui:window_size");
++
++    constexpr std::array<const char*, 2> TITLES = {"Recently used", "Commonly used"};
++
++    m_homeLayout = Hyprtoolkit::CRowLayoutBuilder::begin()
++                       ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, 10.F}})
++                       ->gap(22) // the rest of the width
++                       ->commence();
++    m_homeLayout->setGrow(false, true);
++
++    // These columns don't scroll, so only make the rows that fit
++    const float FONT_SIZE  = Hyprtoolkit::CFontSize{Hyprtoolkit::CFontSize::HT_FONT_TEXT}.ptSize();
++    const float ROW_HEIGHT = (FONT_SIZE * 2.F) + 16.F + RESULTS_GAP;
++    const float SPACE      = (*PWINDOWSIZE).y - (WINDOW_MARGIN * 2.F) - INPUT_HEIGHT - HR_HEIGHT - FILTERS_HEIGHT - (LAYOUT_GAP * 3.F) - HEADER_HEIGHT;
++    m_homeRows             = std::clamp(sc<int>(SPACE / ROW_HEIGHT), 1, sc<int>(MAX_RESULTS_PER_FINDER));
++
++    for (size_t i = 0; i < m_homeColumns.size(); ++i) {
++        auto& column = m_homeColumns[i];
++
++        column.layout = Hyprtoolkit::CColumnLayoutBuilder::begin()
++                            ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, {0.49F, 1.F}})
++                            ->gap(RESULTS_GAP)
++                            ->commence();
++
++        auto header = Hyprtoolkit::CNullBuilder::begin()
++                          ->size({Hyprtoolkit::CDynamicSize::HT_SIZE_PERCENT, Hyprtoolkit::CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, HEADER_HEIGHT}})
++                          ->commence();
++        auto title = Hyprtoolkit::CTextBuilder::begin()
++                         ->text(TITLES[i])
++                         ->fontSize({Hyprtoolkit::CFontSize::HT_FONT_SMALL})
++                         ->color([this] { return m_backend->getPalette()->m_colors.text.darken(0.4F); })
++                         ->commence();
++        title->setPositionMode(Hyprtoolkit::IElement::HT_POSITION_ABSOLUTE);
++        title->setPositionFlag(Hyprtoolkit::IElement::HT_POSITION_FLAG_VCENTER, true);
++        title->setAbsolutePosition({8.F, 0.F}); // in line with the icons
++
++        header->addChild(title);
++        column.layout->addChild(header);
++        m_homeLayout->addChild(column.layout);
++    }
++}
++
++void CUI::setView(eResultsView view) {
++    if (view == m_view)
++        return;
++
++    m_view = view;
++
++    m_layout->removeChild(m_filtersLayout);
++    m_layout->removeChild(m_scrollArea);
++    m_layout->removeChild(m_homeLayout);
++
++    if (view != RESULTS_VIEW_PLAIN)
++        m_layout->addChild(m_filtersLayout);
++
++    if (view == RESULTS_VIEW_HOME)
++        m_layout->addChild(m_homeLayout);
++    else
++        m_layout->addChild(m_scrollArea);
++}
++
++void CUI::setFilter(eAppSource source, bool shown) {
++    g_desktopFinder->setSourceShown(source, shown);
++
++    const auto& filter = m_filters.at(source);
++    filter.background->rebuild()
++        ->color([this, shown] {
++            if (!shown)
++                return m_backend->getPalette()->m_colors.base;
++            auto c = m_backend->getPalette()->m_colors.accent.darken(0.3F);
++            c.a    = 0.4F;
++            return c;
++        })
++        ->commence();
++    filter.label->rebuild()
++        ->color([this, shown] {
++            const auto& TEXT = m_backend->getPalette()->m_colors.text;
++            return shown ? TEXT : TEXT.darken(0.5F);
++        })
++        ->commence();
++}
++
++void CUI::toggleFilter(eAppSource source) {
++    if (m_view == RESULTS_VIEW_PLAIN)
++        return;
++
++    setFilter(source, !g_desktopFinder->sourceShown(source));
++    scheduleQueryRefresh();
++}
++
++void CUI::onKey(const Hyprtoolkit::Input::SKeyboardKeyEvent& e) {
++    if (!e.down)
++        return;
++
++    switch (e.xkbKeysym) {
++        case XKB_KEY_Escape: setWindowOpen(false); break;
++        case XKB_KEY_Down: moveActive(1); break;
++        case XKB_KEY_Up: moveActive(-1); break;
++        case XKB_KEY_Left: switchColumn(false); break;
++        case XKB_KEY_Right: switchColumn(true); break;
++        case XKB_KEY_F1: toggleFilter(APP_SOURCE_APPS); break;
++        case XKB_KEY_F2: toggleFilter(APP_SOURCE_STEAM); break;
++        case XKB_KEY_F3: toggleFilter(APP_SOURCE_TERMINAL); break;
++        case XKB_KEY_Return:
++        case XKB_KEY_KP_Enter: onSelected(); break;
++        default: break;
++    }
++}
++
++void CUI::moveActive(int rows) {
++    // on the home view, stay in the column
++    const bool   HOME  = m_view == RESULTS_VIEW_HOME;
++    const size_t BEGIN = HOME && m_activeElementId >= m_recentCount ? m_recentCount : 0;
++    const size_t END   = HOME && m_activeElementId < m_recentCount ? m_recentCount : m_currentResults.size();
++
++    if (BEGIN == END)
++        return;
++
++    m_activeElementId = std::clamp(sc<ssize_t>(m_activeElementId) + rows, sc<ssize_t>(BEGIN), sc<ssize_t>(END) - 1);
++    updateActive();
++}
++
++void CUI::switchColumn(bool right) {
++    if (m_view != RESULTS_VIEW_HOME || right == (m_activeElementId >= m_recentCount))
++        return;
++
++    // both columns have the same apps, so they are equally long
++    if (right)
++        m_activeElementId += m_recentCount;
++    else
++        m_activeElementId -= m_recentCount;
++    updateActive();
++}
++
+ void CUI::run() {
+     m_resultButtons.reserve(MAX_RESULTS_IN_LAUNCHER);
+     for (size_t i = 0; i < MAX_RESULTS_IN_LAUNCHER; ++i) {
+@@ -107,6 +265,12 @@ void CUI::run() {
+         m_resultsLayout->addChild(b->m_background);
+     }
+ 
++    for (auto& column : m_homeColumns) {
++        for (size_t i = 0; i < m_homeRows; ++i) {
++            column.buttons.emplace_back(makeShared<CResultButton>());
++        }
++    }
++
+     if (m_openByDefault)
+         setWindowOpen(true);
+ 
+@@ -133,7 +297,12 @@ void CUI::setWindowOpen(bool open) {
+         m_activateOnQuery = false;
+         m_inputBox->rebuild()->defaultText("")->commence();
+ 
+-        updateResults({});
++        // every filter starts out on
++        for (size_t i = 0; i < m_filters.size(); ++i) {
++            setFilter(sc<eAppSource>(i), true);
++        }
++
++        updateResults({}, g_queryProcessor->emptyView());
+ 
+         m_window->open();
+ 
+@@ -177,7 +346,25 @@ bool CUI::windowOpen() {
+     return m_open;
+ }
+ 
+-bool CUI::updateResults(std::vector<SFinderResult>&& results) {
++static void setResult(CResultButton& button, const std::vector<SFinderResult>& results, size_t i) {
++    if (i < results.size())
++        button.setLabel(results[i].label, results[i].icon, results[i].overrideFont, results[i].hasIcon);
++    else
++        button.setLabel("", "", std::nullopt, false);
++}
++
++static void setAdded(CResultButton& button, Hyprtoolkit::CColumnLayoutElement& layout, bool added) {
++    if (added == button.m_added)
++        return;
++
++    if (added)
++        layout.addChild(button.m_background);
++    else
++        layout.removeChild(button.m_background);
++    button.m_added = added;
++}
++
++bool CUI::updateResults(std::vector<SFinderResult>&& results, eResultsView view) {
+     const bool ACTIVATE_ON_QUERY = m_activateOnQuery;
+     m_queryPending               = false;
+     m_activateOnQuery            = false;
+@@ -185,11 +372,22 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
+ 
+     m_activeElementId = 0;
+ 
+-    for (size_t i = 0; i < m_resultButtons.size(); ++i) {
+-        if (m_currentResults.size() <= i)
+-            m_resultButtons[i]->setLabel("", "", std::nullopt, false);
+-        else
+-            m_resultButtons[i]->setLabel(m_currentResults[i].label, m_currentResults[i].icon, m_currentResults[i].overrideFont, m_currentResults[i].hasIcon);
++    setView(view);
++
++    if (view == RESULTS_VIEW_HOME) {
++        // keep the rows of each column that fit
++        std::array<size_t, 2> count = {};
++        std::erase_if(m_currentResults, [this, &count](const auto& r) { return count.at(r.common)++ >= m_homeRows; });
++        m_recentCount = std::min(count[0], m_homeRows);
++
++        for (size_t i = 0; i < m_homeRows; ++i) {
++            setResult(*m_homeColumns[0].buttons[i], m_currentResults, i < m_recentCount ? i : m_currentResults.size());
++            setResult(*m_homeColumns[1].buttons[i], m_currentResults, m_recentCount + i);
++        }
++    } else {
++        for (size_t i = 0; i < m_resultButtons.size(); ++i) {
++            setResult(*m_resultButtons[i], m_currentResults, i);
++        }
+     }
+ 
+     updateActive();
+@@ -198,19 +396,27 @@ bool CUI::updateResults(std::vector<SFinderResult>&& results) {
+ }
+ 
+ void CUI::updateActive() {
++    if (m_view == RESULTS_VIEW_HOME) {
++        for (size_t i = 0; i < m_homeRows; ++i) {
++            const auto& RECENT = m_homeColumns[0];
++            const auto& COMMON = m_homeColumns[1];
++
++            RECENT.buttons[i]->setActive(i < m_recentCount && i == m_activeElementId);
++            COMMON.buttons[i]->setActive(m_recentCount + i == m_activeElementId);
++            setAdded(*RECENT.buttons[i], *RECENT.layout, i < m_recentCount);
++            setAdded(*COMMON.buttons[i], *COMMON.layout, m_recentCount + i < m_currentResults.size());
++        }
++        return;
++    }
++
+     for (size_t i = 0; i < m_resultButtons.size(); ++i) {
+-        auto& b = m_resultButtons[i];
+-        b->setActive(i == m_activeElementId);
+-        if (i >= m_currentResults.size() && b->m_added)
+-            m_resultsLayout->removeChild(b->m_background);
+-        else if (i < m_currentResults.size() && !b->m_added)
+-            m_resultsLayout->addChild(b->m_background);
+-        b->m_added = i < m_currentResults.size();
++        m_resultButtons[i]->setActive(i == m_activeElementId);
++        setAdded(*m_resultButtons[i], *m_resultsLayout, i < m_currentResults.size());
+     }
+ 
+     // fit the scroll area
+     const float CURRENT_SCROLL_Y = m_scrollArea->getCurrentScroll().y;
+-    const float BUTTON_HEIGHT    = m_resultButtons[0]->m_background->size().y + 4 /* gap */;
++    const float BUTTON_HEIGHT    = m_resultButtons[0]->m_background->size().y + RESULTS_GAP;
+ 
+     const float MIN_SCROLL_TO_SEE = (BUTTON_HEIGHT * (m_activeElementId + 1)) - (m_scrollArea->size().y);
+     const float MAX_SCROLL_TO_SEE = (BUTTON_HEIGHT * m_activeElementId);
+--- a/src/ui/UI.hpp
++++ b/src/ui/UI.hpp
+@@ -15,9 +15,18 @@
+ 
+ #include "../helpers/Memory.hpp"
+ #include "../finders/IFinder.hpp"
++#include "../finders/desktop/DesktopFinder.hpp"
++
++#include <array>
+ 
+ class CResultButton;
+ 
++enum eResultsView : uint8_t {
++    RESULTS_VIEW_PLAIN = 0, // a list
++    RESULTS_VIEW_APPS,      // a list, with the filters
++    RESULTS_VIEW_HOME,      // recently and commonly used apps, with the filters
++};
++
+ class CUI {
+   public:
+     CUI(bool open);
+@@ -28,14 +37,32 @@ class CUI {
+     bool windowOpen();
+ 
+     // WARNING: has to be called from within the main thread. NOT thread safe!!
+-    bool updateResults(std::vector<SFinderResult>&& results);
++    bool updateResults(std::vector<SFinderResult>&& results, eResultsView view);
+ 
+     void updateActive();
+ 
+     void scheduleQueryRefresh();
+ 
+   private:
++    struct SFilter {
++        SP<Hyprtoolkit::CRectangleElement> background;
++        SP<Hyprtoolkit::CTextElement>      label;
++    };
++
++    struct SColumn {
++        SP<Hyprtoolkit::CColumnLayoutElement> layout;
++        std::vector<SP<CResultButton>>        buttons;
++    };
++
++    void                                  onKey(const Hyprtoolkit::Input::SKeyboardKeyEvent& e);
+     void                                  onSelected();
++    void                                  createFilters();
++    void                                  createHome();
++    void                                  setView(eResultsView view);
++    void                                  setFilter(eAppSource source, bool shown);
++    void                                  toggleFilter(eAppSource source);
++    void                                  moveActive(int rows);
++    void                                  switchColumn(bool right);
+     void                                  scheduleQueryUpdate(const std::string& query);
+ 
+     SP<Hyprtoolkit::IBackend>             m_backend;
+@@ -48,6 +75,16 @@ class CUI {
+     SP<Hyprtoolkit::CScrollAreaElement>   m_scrollArea;
+     SP<Hyprtoolkit::CColumnLayoutElement> m_resultsLayout;
+ 
++    SP<Hyprtoolkit::CRowLayoutElement>    m_filtersLayout;
++    std::array<SFilter, APP_SOURCE_COUNT> m_filters;
++
++    SP<Hyprtoolkit::CRowLayoutElement>    m_homeLayout;
++    std::array<SColumn, 2>                m_homeColumns;
++    size_t                                m_homeRows    = 1; // that fit in the window
++    size_t                                m_recentCount = 0; // on the home view, where the second column starts in m_currentResults
++
++    eResultsView                          m_view = RESULTS_VIEW_PLAIN;
++
+     std::vector<SFinderResult>            m_currentResults;
+     std::vector<SP<CResultButton>>        m_resultButtons;
+ 

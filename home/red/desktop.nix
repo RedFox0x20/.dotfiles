@@ -8,16 +8,7 @@
 }:
 
 let
-  # With more space around everything, for which there are no settings
-  hyprlauncher =
-    (pkgs.hyprlauncher.override {
-      hyprtoolkit = pkgs.hyprtoolkit.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ../../pkgs/hyprtoolkit-textbox-padding.patch ];
-      });
-    }).overrideAttrs
-      (old: {
-        patches = (old.patches or [ ]) ++ [ ../../pkgs/hyprlauncher-spacing.patch ];
-      });
+  hyprlauncher = pkgs.callPackage ../../pkgs/hyprlauncher.nix { };
 
   screenshot = pkgs.writeShellApplication {
     name = "screenshot";
@@ -136,9 +127,13 @@ in
     icon_theme = breeze-dark
   '';
   xdg.configFile."hypr/hyprlauncher.conf".text = ''
+    general {
+      # Opens on the recently and commonly used apps
+      show_apps_on_open = 1
+    }
     ui {
-      # Tall enough for nine results
-      window_size = 640 480
+      # 16:9, like the monitors
+      window_size = 1152 648
     }
     finders {
       # Runs the apps that need a terminal (Terminal=true in their desktop entry)
