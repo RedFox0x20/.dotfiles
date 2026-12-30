@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create the SSH keys and import the GPG keys declared in home/red/keys.nix.
+# Create the SSH keys declared in home/red/keys.nix.
 # Existing keys are never replaced. Every key must have a password.
 #
 # Usage: setup-keys
@@ -11,7 +11,7 @@ umask 077
 
 if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
   cat << 'EOF'
-Create the SSH keys and import the GPG keys declared in home/red/keys.nix.
+Create the SSH keys declared in home/red/keys.nix.
 Existing keys are never replaced. Every key must have a password.
 
 Usage: setup-keys
@@ -19,14 +19,9 @@ EOF
   exit
 fi
 
-if ! declare -p SETUP_SSH_KEYS SETUP_GPG_KEYS &> /dev/null; then
+if ! declare -p SETUP_SSH_KEYS &> /dev/null; then
   echo "Run the installed 'setup-keys' command instead of this file." >&2
   exit 1
-fi
-
-if [[ -t 0 ]]; then
-  GPG_TTY="$(tty)"
-  export GPG_TTY
 fi
 
 # Setting a password needs a terminal; without one the loops below never end
@@ -90,68 +85,8 @@ setup_ssh() {
   rm -rf -- "$tmp"
 }
 
-# True if any part of the GPG key is stored without a password
-gpg_unprotected() {
-  local id="$1" grip info
-  while read -r grip; do
-    info="$(gpg-connect-agent "KEYINFO $grip" /bye)"
-    # S KEYINFO <grip> <type> <serial> <id> <cached> <protection> ...
-    if [[ "$(awk '$2 == "KEYINFO" { print $8 }' <<< "$info")" == C ]]; then
-      return 0
-    fi
-  done < <(gpg --batch --with-colons --with-keygrip --list-secret-keys "$id" |
-    awk -F: '$1 == "grp" { print $10 }')
-  return 1
-}
-
-import_gpg() {
-  local id="$1" file fingerprint
-  echo "GPG: the private key $id is not on this machine."
-  echo "Enter the path of your backup (made with: gpg --export-secret-keys --armor $id)."
-  require_terminal
-  read -r -e -p "Backup file: " file
-  file="${file/#\~/$HOME}"
-  [[ -f "$file" ]] || {
-    echo "No such file: $file" >&2
-    exit 1
-  }
-
-  fingerprint="$(gpg --batch --with-colons --import-options show-only --import "$file" 2> /dev/null |
-    awk -F: -v id="$id" '
-      $1 == "sec" { primary = 1 }
-      $1 == "ssb" { primary = 0 }
-      $1 == "fpr" && primary { fpr = $10; primary = 0 }
-      ($1 == "sec" || $1 == "ssb") && substr($5, length($5) - length(id) + 1) == id { found = 1 }
-      found && fpr { print fpr; exit }')" || true
-  if [[ -z "$fingerprint" ]]; then
-    echo "That file doesn't contain the private key $id. Nothing was imported." >&2
-    exit 1
-  fi
-
-  gpg --batch --import "$file"
-  # Mark it as your own key
-  echo "$fingerprint:6:" | gpg --batch --import-ownertrust
-}
-
-setup_gpg() {
-  local id="$1"
-  if gpg --batch --list-secret-keys "$id" &> /dev/null; then
-    echo "GPG: $id is present, keeping it."
-  else
-    import_gpg "$id"
-  fi
-  while gpg_unprotected "$id"; do
-    echo "$id has no password. Set one now (Ctrl+C to stop)."
-    require_terminal
-    gpg --change-passphrase "$id" || true
-  done
-}
-
 for path in "${!SETUP_SSH_KEYS[@]}"; do
   setup_ssh "$path" "${SETUP_SSH_KEYS[$path]}"
-done
-for id in "${SETUP_GPG_KEYS[@]}"; do
-  setup_gpg "$id"
 done
 
 # Read from the private keys, because a .pub file could belong to another key
@@ -166,11 +101,6 @@ for path in "${!SETUP_SSH_KEYS[@]}"; do
   fi
 done
 
-for id in "${SETUP_GPG_KEYS[@]}"; do
-  echo "Testing the GPG key $id; GPG may ask for its password."
-  echo test | gpg --local-user "$id" --detach-sign > /dev/null
-done
-
 echo
 echo "All set. Add these where they are used, if they aren't there yet"
 echo "(GitHub: https://github.com/settings/keys)."
@@ -178,9 +108,4 @@ for path in "${!SETUP_SSH_KEYS[@]}"; do
   echo
   echo "SSH key $path:"
   echo "${ssh_public[$path]}"
-done
-for id in "${SETUP_GPG_KEYS[@]}"; do
-  echo
-  echo "GPG key $id:"
-  gpg --armor --export "$id"
 done

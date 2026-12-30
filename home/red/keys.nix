@@ -1,8 +1,11 @@
 # Git identity, SSH and GPG.
 #
-# Keys are declared here and created by running `setup-keys` once. Nix never
+# SSH keys are declared here and created by running `setup-keys` once. Nix never
 # creates, replaces or reads them: a rebuild can't ask for a password, and
 # everything in the Nix store is world-readable.
+#
+# GPG keys are not declared, because they differ between computers. Create or
+# import them in Key Manager, which also sets up git to sign with one.
 {
   config,
   inputs,
@@ -37,11 +40,6 @@ let
     };
   };
 
-  # GPG keys, by ID. The first one signs git commits.
-  gpgKeys = [
-    "CDA9E1ED9F4AA619"
-  ];
-
   sshKeyPath = name: "${config.home.homeDirectory}/.ssh/${name}";
 
   sshHosts = lib.mapAttrsToList (
@@ -66,16 +64,13 @@ let
     runtimeInputs = with pkgs; [
       coreutils
       gawk
-      gnugrep
-      gnupg
       openssh
     ];
     runtimeEnv = {
       SETUP_EMAIL = identity.email;
       SSH_ASKPASS_REQUIRE = "never"; # it explains each question in the terminal
-      # Bash arrays: path to type, and a list of IDs
+      # Bash array: path to type
       SETUP_SSH_KEYS = lib.mapAttrs' (name: key: lib.nameValuePair (sshKeyPath name) key.type) sshKeys;
-      SETUP_GPG_KEYS = gpgKeys;
     };
     text = lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile ../../scripts/setup-keys.sh);
   };
@@ -120,12 +115,14 @@ in
   programs.git = {
     enable = true;
     settings.user = identity;
-    signing = {
-      format = "openpgp";
-      key = lib.head gpgKeys;
-      signByDefault = true;
-    };
   };
+  # Key Manager saves which key signs commits in ~/.gitconfig. Without that file
+  # git would write to its other one, which is read-only because it is made here.
+  home.activation.createGitconfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [[ ! -e "$HOME/.gitconfig" && ! -L "$HOME/.gitconfig" ]]; then
+      run touch "$HOME/.gitconfig"
+    fi
+  '';
 
   # SSH
   programs.ssh = {
@@ -175,12 +172,11 @@ in
 
   programs.bash.initExtra = ''
     if ! { ${
-      lib.concatStringsSep " && " (
-        map (name: "[[ -f ${lib.escapeShellArg (sshKeyPath name)} ]]") (lib.attrNames sshKeys)
-        ++ map (id: "gpg --batch --list-secret-keys ${id} &> /dev/null") gpgKeys
+      lib.concatMapStringsSep " && " (name: "[[ -f ${lib.escapeShellArg (sshKeyPath name)} ]]") (
+        lib.attrNames sshKeys
       )
     }; }; then
-      echo "Some SSH or GPG keys are not set up yet. Run: setup-keys"
+      echo "Some SSH keys are not set up yet. Run: setup-keys"
     fi
   '';
 }

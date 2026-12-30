@@ -39,14 +39,16 @@ disks, monitors, network and keys before using it elsewhere.
 - VS Code with rust-analyzer, direnv and Claude Code. Telemetry is off.
 - Rust through rustup, which installs the stable toolchain by itself
 - direnv with nix-direnv, so that each project brings its own tools
-- git with signed commits, and the GitHub CLI
+- git, and the GitHub CLI
 
 ### Keys
 
 - [Key Manager](https://github.com/RedFox0x20/KeyManager) is the agent for both SSH and GPG.
   Unlocked keys are forgotten after 4 hours, and when the screen locks.
-- Keys are declared in [home/red/keys.nix](home/red/keys.nix). `setup-keys` creates or imports
-  them. Private keys are never in this repository or in the Nix store.
+- SSH keys are declared in [home/red/keys.nix](home/red/keys.nix), and `setup-keys` creates them.
+- GPG keys are managed in Key Manager, which also sets up git to sign commits with one. Until then,
+  commits are not signed.
+- Private keys are never in this repository or in the Nix store.
 
 ### Remote access
 
@@ -92,7 +94,7 @@ partitions or formats disks.
 
 It checks that the disks match the configuration, and offers to detect the hardware again if they
 don't. After a reboot, run `setup-keys` and sign in to Tailscale with the command that the script
-shows.
+shows. To sign commits, create or import a GPG key in Key Manager and choose it for git there.
 
 ## Daily use
 
