@@ -1,8 +1,8 @@
-"""Read or set the brightness of the monitors over DDC/CI, with ddcutil.
+"""Print the brightness of the monitors, read over DDC/CI with ddcutil, as JSON:
 
-  brightness.py list            prints one line of JSON:
-      {"monitors": [{"bus": 4, "name": "DP-1", "brightness": 70}], "error": ""}
-  brightness.py set BUS VALUE   VALUE is in percent
+  {"monitors": [{"bus": 4, "name": "DP-1", "brightness": 70, "max": 100}], "error": ""}
+
+The brightness is in percent; max is the monitor's own highest value.
 
 Needs access to /dev/i2c-* (modules/nixos/monitor-brightness.nix). Used by Brightness.qml.
 """
@@ -11,7 +11,7 @@ import glob
 import json
 import re
 import subprocess
-import sys
+import time
 
 BRIGHTNESS = "10"  # the number of the setting in the MCCS standard
 
@@ -44,7 +44,14 @@ def parse_brightness(text):
 
 
 def read(bus):
-    return parse_brightness(ddcutil("--bus", str(bus), "getvcp", BRIGHTNESS, "--terse"))
+    """Monitors sometimes don't answer, so try more than once"""
+    for attempt in range(3):
+        if attempt:
+            time.sleep(0.2)
+        values = parse_brightness(ddcutil("--bus", str(bus), "getvcp", BRIGHTNESS, "--terse"))
+        if values:
+            return values
+    return None
 
 
 def list_monitors():
@@ -54,28 +61,16 @@ def list_monitors():
     for bus, name in parse_monitors(ddcutil("detect", "--terse")):
         values = read(bus)
         if values:
-            monitors.append({"bus": bus, "name": name, "brightness": round(100 * values[0] / values[1])})
+            monitors.append({"bus": bus, "name": name, "brightness": round(100 * values[0] / values[1]), "max": values[1]})
     return {
         "monitors": sorted(monitors, key=lambda monitor: monitor["name"]),
         "error": "" if monitors else "No monitor allows it",
     }
 
 
-def set_brightness(bus, percent):
-    values = read(bus)
-    if values:
-        value = round(values[1] * max(0, min(100, percent)) / 100)
-        ddcutil("--bus", str(bus), "setvcp", BRIGHTNESS, str(value))
-
-
 def main():
     try:
-        if sys.argv[1:] == ["list"]:
-            print(json.dumps(list_monitors()))
-        elif len(sys.argv) == 4 and sys.argv[1] == "set":
-            set_brightness(int(sys.argv[2]), int(sys.argv[3]))
-        else:
-            sys.exit(__doc__)
+        print(json.dumps(list_monitors()))
     except FileNotFoundError:
         print(json.dumps({"monitors": [], "error": "ddcutil is not installed"}))
 
