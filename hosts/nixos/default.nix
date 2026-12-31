@@ -16,6 +16,7 @@
     ../../modules/nixos/gpu-screen-recorder.nix
     ../../modules/nixos/greetd.nix
     ../../modules/nixos/hyprland.nix
+    ../../modules/nixos/monitor-brightness.nix
     ../../modules/nixos/pipewire.nix
     ../../modules/nixos/printing.nix
     ../../modules/nixos/steam.nix

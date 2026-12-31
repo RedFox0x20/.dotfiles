@@ -1,4 +1,4 @@
-# The bar and power menu
+# The bar, control panel and power menu
 {
   config,
   dotfiles,
@@ -17,6 +17,7 @@
   xdg.configFile."quickshell".source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/quickshell";
 
   home.packages = [
+    pkgs.ddcutil # monitor brightness, see modules/nixos/monitor-brightness.nix
     pkgs.inter
     pkgs.nerd-fonts.jetbrains-mono # the icons of the power menu
   ];
