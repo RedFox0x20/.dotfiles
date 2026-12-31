@@ -27,7 +27,6 @@
 
   # Used by the key bindings in hypr/hyprland.lua
   home.packages = [
-    pkgs.brightnessctl
     pkgs.playerctl
     pkgs.xrandr # sets the X11 primary monitor
   ];
