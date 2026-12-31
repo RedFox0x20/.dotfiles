@@ -201,6 +201,98 @@ ShellRoot {
       }
     }
 
+    // The right half of the bar on a 1920 pixel wide monitor, connected and not
+    Rectangle {
+      id: addresses
+
+      visible: root.view === "addresses"
+      width: 960
+      height: 64
+      color: "#000000"
+
+      Repeater {
+        model: ["192.0.2.10", ""]
+
+        Item {
+          id: half
+
+          required property int index
+          required property string modelData
+
+          y: index * 32
+          width: parent.width
+          height: 32
+
+          BarText {
+            id: clockText
+            x: -width / 2 // centered on the monitor
+            anchors.verticalCenter: parent.verticalCenter
+            color: "#e6e8ee"
+            text: "Wed 30 Dec 26 22:58"
+          }
+
+          UsageText {
+            anchors.right: controls.left
+            anchors.rightMargin: 14
+            anchors.verticalCenter: parent.verticalCenter
+            items: ["/", "/home", "/mnt/steam", "Backup"].map(name => ({ label: name, usage: 57, full: 90 }))
+            availableWidth: controls.x - 14 - (clockText.x + clockText.width) - 14
+            foreground: "#e6e8ee"
+            mutedColor: "#8b91a3"
+            failedColor: "#ff6b6b"
+          }
+
+          Row {
+            id: controls
+
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 14
+
+            Repeater {
+              model: ["LAN", "TS"]
+
+              AddressText {
+                required property string modelData
+
+                label: modelData
+                address: half.modelData
+                foreground: "#e6e8ee"
+                mutedColor: "#8b91a3"
+                accent: "#ff8cc6"
+              }
+            }
+
+            BarText {
+              color: "#e6e8ee"
+              text: "Vol 100%"
+            }
+
+            MicIndicator {
+              anchors.verticalCenter: parent.verticalCenter
+              audio: ({ muted: false })
+              foreground: "#e6e8ee"
+              mutedColor: "#8b91a3"
+            }
+
+            // In place of the tray
+            Repeater {
+              model: 5
+
+              Rectangle {
+                anchors.verticalCenter: parent?.verticalCenter
+                width: 18
+                height: 18
+                radius: 4
+                color: "#4a5a78"
+              }
+            }
+          }
+        }
+      }
+    }
+
     CpuPanel {
       id: cpu
 
@@ -225,7 +317,7 @@ ShellRoot {
       onTriggered: {
         // Not earlier, as Qt first reports a pointer in the corner
         captureSession.pointer = { x: 1100, y: 640 };
-        const item = { capture: capture, mic: mic, services: services, usage: usage, cpu: cpu }[root.view] ?? menu;
+        const item = { capture: capture, mic: mic, services: services, usage: usage, addresses: addresses, cpu: cpu }[root.view] ?? menu;
         item.grabToImage(result => {
           const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
           console.log(saved ? "Preview saved" : "Could not save the preview");

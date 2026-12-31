@@ -1,5 +1,5 @@
-// A network address in the bar. Click to copy it, without the label; it lights
-// up briefly to confirm.
+// A network address in the bar, shown only as "LAN IP" to save room. Click to copy the
+// address; the text lights up briefly to confirm.
 import Quickshell
 import QtQuick
 
@@ -13,7 +13,7 @@ BarText {
   required property color accent
 
   color: copied.running ? accent : address ? foreground : mutedColor
-  text: `${label} ${address || "off"}`
+  text: `${label} ${address ? "IP" : "off"}`
 
   Timer {
     id: copied
