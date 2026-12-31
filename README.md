@@ -38,6 +38,7 @@ disks, monitors, network and keys before using it elsewhere.
 - Steam, with GameMode turned on for every game without launch options
 - HDR for games only, and fullscreen games sent straight to the screen for lower latency
 - The open NVIDIA kernel modules and the latest kernel, with `ntsync` for Proton
+- The graphics card always in maximum performance mode
 
 ### Development
 
