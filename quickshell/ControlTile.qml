@@ -1,11 +1,9 @@
 // A part of the control panel with a switch, such as WiFi. Click it to unfold its list.
 import QtQuick
 
-Rectangle {
+ControlCard {
   id: root
 
-  required property var theme // the colors and icon font of shell.qml
-  required property string icon
   required property string title
   required property string status
   required property bool on
@@ -15,9 +13,8 @@ Rectangle {
   signal clicked
   signal switched(on: bool)
 
-  implicitHeight: 54
-  radius: 8
-  color: Qt.lighter(theme.background, hover.hovered || unfolded ? 1.5 : 1.25)
+  iconColor: on ? theme.accent : theme.muted
+  highlighted: hover.hovered || unfolded
 
   HoverHandler {
     id: hover
@@ -30,23 +27,9 @@ Rectangle {
     onClicked: root.clicked()
   }
 
-  Text {
-    id: iconText
-    x: 14
-    width: 24
-    anchors.verticalCenter: parent.verticalCenter
-    horizontalAlignment: Text.AlignHCenter
-    text: root.icon
-    color: root.on ? root.theme.accent : root.theme.muted
-    font.family: root.theme.fontFamily
-    font.pixelSize: 22
-  }
-
   Column {
-    anchors.left: iconText.right
-    anchors.leftMargin: 14
-    anchors.right: parent.right
-    anchors.rightMargin: 74
+    x: root.contentX
+    width: parent.width - x - 74 // up to the switch
     anchors.verticalCenter: parent.verticalCenter
 
     BarText {
@@ -66,7 +49,7 @@ Rectangle {
 
   Rectangle {
     anchors.right: parent.right
-    anchors.rightMargin: 14
+    anchors.rightMargin: root.contentMargin
     anchors.verticalCenter: parent.verticalCenter
     width: 42
     height: 24

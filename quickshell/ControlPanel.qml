@@ -348,45 +348,68 @@ Rectangle {
         }
       }
 
-      ControlItem {
+      ControlCard {
+        id: noBrightness
+
         width: rows.width
         visible: root.controls.monitors.length === 0
         theme: root.theme
-        dimmed: true
-        name: "Brightness"
-        detail: root.controls.brightnessError || "Reading…"
+        icon: "\u{f00e0}"
+        iconColor: root.theme.muted
+
+        Column {
+          x: noBrightness.contentX
+          width: parent.width - x - noBrightness.contentMargin
+          anchors.verticalCenter: parent.verticalCenter
+
+          BarText {
+            text: "Brightness"
+            color: root.theme.foreground
+          }
+
+          BarText {
+            width: parent.width
+            elide: Text.ElideRight
+            text: root.controls.brightnessError || "Reading…"
+            textFormat: Text.PlainText
+            color: root.theme.muted
+            font.pixelSize: 13
+          }
+        }
       }
 
       // Storage
-
-      Rectangle {
-        width: rows.width
-        height: 1
-        color: Qt.lighter(root.theme.background, 1.8)
-      }
 
       Repeater {
         model: root.controls.drives.length
 
         // Click to open in the file manager
-        ControlItem {
+        ControlCard {
           id: driveItem
 
           required property int index
           readonly property var drive: root.controls.drives[index]
+          readonly property color usageColor: drive?.usage >= 90 ? root.theme.failed : root.theme.accent
 
           width: rows.width
-          height: 44
           theme: root.theme
-          name: "" // above the bar instead
-          onClicked: root.controls.openDrive(drive.path)
+          icon: "\u{f02ca}"
+          iconColor: usageColor
+          highlighted: driveHover.hovered
+
+          HoverHandler {
+            id: driveHover
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            onClicked: root.controls.openDrive(driveItem.drive.path)
+          }
 
           BarText {
-            anchors.left: parent.left
-            anchors.leftMargin: 14
-            anchors.right: free.left
-            anchors.rightMargin: 10
-            y: 6
+            x: driveItem.contentX
+            width: free.x - x - 10
+            anchors.verticalCenter: free.verticalCenter
             elide: Text.ElideRight
             text: driveItem.drive?.name ?? ""
             textFormat: Text.PlainText
@@ -396,27 +419,27 @@ Rectangle {
 
           BarText {
             id: free
-            anchors.right: parent.right
-            anchors.rightMargin: 14
-            y: 8
+            anchors.right: usageBar.right
+            y: 9
             text: driveItem.drive ? `${root.size(driveItem.drive.free)} free of ${root.size(driveItem.drive.size)}` : ""
             color: root.theme.muted
             font.pixelSize: 13
           }
 
           Rectangle {
-            x: 14
-            y: 32
-            width: parent.width - 28
-            height: 5
-            radius: 2.5
+            id: usageBar
+            x: driveItem.contentX
+            y: 34
+            width: parent.width - x - driveItem.contentMargin
+            height: 6
+            radius: 3
             color: Qt.lighter(root.theme.background, 2)
 
             Rectangle {
               width: parent.width * (driveItem.drive?.usage ?? 0) / 100
               height: parent.height
               radius: parent.radius
-              color: driveItem.drive?.usage >= 90 ? root.theme.failed : root.theme.accent
+              color: driveItem.usageColor
             }
           }
         }

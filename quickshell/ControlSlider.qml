@@ -2,11 +2,9 @@
 // or the name does something of its own.
 import QtQuick
 
-Item {
+ControlCard {
   id: root
 
-  required property var theme // the colors and icon font of shell.qml
-  required property string icon
   required property string name
   required property real value
   property bool muted: false
@@ -23,30 +21,19 @@ Item {
   property real dragValue: 0
   readonly property real shownValue: dragging ? dragValue : Math.max(0, Math.min(1, value))
 
-  implicitHeight: 48
+  iconColor: muted ? theme.muted : theme.accent
+  highlighted: unfolded
 
-  Text {
-    id: iconText
-    x: 14
-    width: 24
-    anchors.verticalCenter: parent.verticalCenter
-    horizontalAlignment: Text.AlignHCenter
-    text: root.icon
-    color: root.muted ? root.theme.muted : root.theme.foreground
-    font.family: root.theme.fontFamily
-    font.pixelSize: 22
-
-    MouseArea {
-      anchors.fill: parent
-      anchors.margins: -8 // easier to hit
-      onClicked: root.iconClicked()
-    }
+  MouseArea {
+    width: root.contentX - 7 // up to the slider's own area
+    height: parent.height
+    onClicked: root.iconClicked()
   }
 
   BarText {
     id: nameText
     anchors.left: track.left
-    y: 4
+    y: 9
     width: Math.min(implicitWidth, valueText.x - x - 30)
     elide: Text.ElideRight
     text: root.name
@@ -79,7 +66,7 @@ Item {
   BarText {
     id: valueText
     anchors.right: track.right
-    y: 4
+    y: 9
     text: root.muted ? "Muted" : `${Math.round(root.shownValue * 100)}%`
     color: root.muted ? root.theme.muted : root.theme.foreground
     font.pixelSize: 13
@@ -87,11 +74,9 @@ Item {
 
   Rectangle {
     id: track
-    anchors.left: iconText.right
-    anchors.leftMargin: 14
-    anchors.right: parent.right
-    anchors.rightMargin: 14
-    y: 30
+    x: root.contentX
+    y: 34
+    width: parent.width - x - root.contentMargin
     height: 6
     radius: 3
     color: Qt.lighter(root.theme.background, 2)
