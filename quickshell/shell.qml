@@ -223,11 +223,9 @@ ShellRoot {
     objects: [root.sink, root.source]
   }
 
-  // Tray apps without a window, by tray ID: clicking shows their menu
-  readonly property list<string> menuTrayApps: ["udiskie"]
-
-  // Tray apps that aren't shown: Discord and Steam open from the app launcher
-  readonly property var hiddenTrayApps: /^(discord|steam)(_|$)/i
+  // Tray apps that aren't shown, by tray ID. Discord and Steam open from the app
+  // launcher, Bluetooth is in the control panel, and Dolphin ejects USB drives.
+  readonly property var hiddenTrayApps: /^(discord|steam|blueman|udiskie)(_|$)/i
 
   // Keeps the window list loaded. It starts empty, so without this the first
   // click would find no windows.
@@ -561,7 +559,6 @@ ShellRoot {
             id: trayItem
 
             required property SystemTrayItem modelData
-            readonly property bool onlyMenu: modelData.onlyMenu || root.menuTrayApps.includes(modelData.id.toLowerCase())
 
             anchors.verticalCenter: parent?.verticalCenter
             implicitSize: 18
@@ -579,7 +576,7 @@ ShellRoot {
               anchors.fill: parent
               acceptedButtons: Qt.LeftButton | Qt.RightButton
               onClicked: event => {
-                if (event.button === Qt.RightButton || trayItem.onlyMenu) {
+                if (event.button === Qt.RightButton || trayItem.modelData.onlyMenu) {
                   if (trayItem.modelData.hasMenu) menu.open();
                 } else {
                   root.openTrayApp(trayItem.modelData);

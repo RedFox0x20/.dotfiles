@@ -66,7 +66,8 @@
   programs.htop.enable = true;
   programs.man.enable = true;
 
-  # Tray icons, shown by the Quickshell bar
+  # Asks for the codes when pairing. The bar hides its tray icon.
   services.blueman-applet.enable = true;
+  # Tray icon, shown by the Quickshell bar
   services.tailscale-systray.enable = true;
 }

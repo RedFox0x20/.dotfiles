@@ -1,4 +1,4 @@
-# Mounts USB drives, with a tray icon
+# Mounts USB drives. The bar hides its tray icon (quickshell/shell.qml).
 {
   services.udiskie.enable = true;
   # Not before the first unlock after an automatic login, so that nobody can have
