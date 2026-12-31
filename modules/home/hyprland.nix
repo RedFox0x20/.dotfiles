@@ -2,6 +2,7 @@
 {
   config,
   dotfiles,
+  osConfig,
   pkgs,
   ...
 }:
@@ -31,5 +32,11 @@
     pkgs.xrandr # sets the X11 primary monitor
   ];
 
+  # Asks for the password when a program needs root
   services.hyprpolkitagent.enable = true;
+  # The agent only registers with polkit when it starts. `nr` restarts polkit when
+  # the system packages change, so restart the agent too, or nothing can ask for root.
+  systemd.user.services.hyprpolkitagent.Unit.X-Restart-Triggers = [
+    "${osConfig.systemd.units."polkit.service".unit}"
+  ];
 }
