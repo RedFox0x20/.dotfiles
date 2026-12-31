@@ -28,11 +28,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798720887,
-        "narHash": "sha256-Ea3Gs0h1bB9EKQXVJY46s5tVt6iinAM3KAI/N7hh2yA=",
+        "lastModified": 1798724759,
+        "narHash": "sha256-NhckbzrG9oW0Z36C69kiTFYk/aIynTeXBswAgBR5OpY=",
         "owner": "RedFox0x20",
         "repo": "KeyManager",
-        "rev": "7e32dd1316ea0cd70ccd8e62a01bdafd4c1fd26d",
+        "rev": "1f7a4fd6dbe7724a050deeefd856225b35aba6e8",
         "type": "github"
       },
       "original": {
