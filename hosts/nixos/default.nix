@@ -13,6 +13,7 @@
     # Programs and services, shared between computers
     ../../modules/nixos/bluetooth.nix
     ../../modules/nixos/gnome-keyring.nix
+    ../../modules/nixos/gparted.nix
     ../../modules/nixos/gpu-screen-recorder.nix
     ../../modules/nixos/greetd.nix
     ../../modules/nixos/hyprland.nix
