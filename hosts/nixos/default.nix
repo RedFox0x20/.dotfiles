@@ -95,6 +95,9 @@
   # System halves of programs that are configured in home/red or modules/home
   programs.dconf.enable = true; # GTK settings
   services.dbus.packages = [ pkgs.gcr_3 ]; # pinentry-gnome3 dialog
+  # Open folders in Dolphin, and not VS Code. Set here because home-manager's version
+  # is read-only, so that programs couldn't change any default.
+  xdg.mime.defaultApplications."inode/directory" = "org.kde.dolphin.desktop";
 
   # Lets programs built for other Linux distributions run. VS Code extensions
   # that update themselves, such as Claude Code, download such programs.
