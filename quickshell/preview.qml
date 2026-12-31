@@ -124,7 +124,7 @@ ShellRoot {
 
       visible: root.view === "services"
       width: 480
-      height: 230
+      height: 250
       color: "#000000"
 
       Rectangle {

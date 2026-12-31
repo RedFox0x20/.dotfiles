@@ -25,8 +25,8 @@ Rectangle {
     deactivating: "Stopping"
   })
 
-  implicitWidth: 340
-  implicitHeight: rows.height + 24
+  implicitWidth: 360
+  implicitHeight: rows.height + 16 // with the space in the rows, as much as at the sides
   radius: 10
   color: background
   border.width: 1
@@ -50,7 +50,7 @@ Rectangle {
         readonly property bool running: ["active", "activating", "reloading"].includes(modelData.state)
 
         width: rows.width
-        height: 36
+        height: 44 // room for two lines, with space between the rows
 
         Column {
           anchors.verticalCenter: parent.verticalCenter
@@ -63,7 +63,7 @@ Rectangle {
           // The application that provides an agent
           BarText {
             visible: text !== ""
-            width: rows.width - 80 // up to the button
+            width: stateText.x - 8 // up to the state
             elide: Text.ElideRight
             text: row.modelData.provider ?? ""
             textFormat: Text.PlainText
@@ -73,8 +73,10 @@ Rectangle {
         }
 
         BarText {
-          x: 130
-          y: row.modelData.provider ? 0 : (row.height - height) / 2 // next to the name
+          id: stateText
+
+          x: 156
+          anchors.verticalCenter: parent.verticalCenter // in line with the button
           text: root.busy === row.modelData.id ? "Waiting…" : root.stateNames[row.modelData.state] ?? "Unknown"
           color: row.modelData.state === "failed" ? root.failedColor
             : row.modelData.state === "active" ? root.accent : root.mutedColor
