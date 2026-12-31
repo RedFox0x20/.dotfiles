@@ -295,6 +295,61 @@ ShellRoot {
       }
     }
 
+    // With made-up values. PREVIEW_SELECTED is the unfolded part.
+    ControlPanel {
+      id: controlPanel
+
+      visible: root.view === "controls"
+      width: implicitWidth
+      height: implicitHeight
+      theme: QtObject {
+        readonly property color background: "#1e212a"
+        readonly property color foreground: "#e6e8ee"
+        readonly property color muted: "#8b91a3"
+        readonly property color accent: "#ff8cc6"
+        readonly property color failed: "#ff6b6b"
+        readonly property string fontFamily: "JetBrainsMono Nerd Font"
+      }
+      controls: QtObject {
+        readonly property string selected: Quickshell.env("PREVIEW_SELECTED") ?? ""
+        readonly property string section: selected === "password" ? "wifi" : selected === "off" ? "" : selected
+        readonly property bool on: selected !== "off"
+
+        readonly property var wifi: ({ available: true, enabled: on, network: "Home" })
+        property string askPassword: selected === "password" ? "Café <guest>" : ""
+        readonly property string wifiError: selected === "password" ? "Could not connect to Café <guest>" : ""
+        readonly property var networks: [
+          { name: "Home", signal: 4, connected: true, known: true, secured: true },
+          { name: "A network with quite a long name", signal: 3, known: true, secured: true },
+          { name: "Café <guest>", signal: 2, secured: true },
+          { name: "Station", signal: 1, secured: false }
+        ]
+        readonly property var bluetooth: ({ available: true, enabled: on, discovering: false, connected: ["Headphones"] })
+        readonly property var bluetoothDevices: [
+          { id: "1", name: "Headphones", connected: true, paired: true, battery: 80 },
+          { id: "2", name: "Controller", paired: true },
+          { id: "3", name: "Speaker", paired: false }
+        ]
+        readonly property var tailscale: ({ available: true, running: on, needsLogin: false, busy: false })
+        readonly property var tailscaleDevices: [
+          { name: "laptop", address: "100.64.0.2", online: true, offersExit: true, isExit: false },
+          { name: "phone", address: "100.64.0.3", online: true },
+          { name: "server", address: "100.64.0.4", online: false }
+        ]
+        readonly property var output: ({ available: true, name: "Speakers with a long name, Analogue Stereo Output", volume: 0.65, muted: false })
+        readonly property var input: ({ available: true, name: "Microphone", volume: 1, muted: !on })
+        readonly property var outputs: [{ id: 1, name: "Speakers", current: true }, { id: 2, name: "HDMI" }]
+        readonly property var inputs: [{ id: 3, name: "Microphone", current: true }]
+        readonly property var monitors: on
+          ? [{ bus: 1, name: "DP-1", brightness: 70 }, { bus: 2, name: "HDMI-A-1", brightness: 0 }] : []
+        readonly property string brightnessError: "No monitor allows it"
+        readonly property var drives: [
+          { name: "/", path: "/", usage: 78, size: 465e9, free: 99e9 },
+          { name: "/steam", path: "/steam", usage: 93, size: 3.9e12, free: 0.2e12 }
+        ]
+      }
+    }
+
     CpuPanel {
       id: cpu
 
@@ -319,7 +374,7 @@ ShellRoot {
       onTriggered: {
         // Not earlier, as Qt first reports a pointer in the corner
         captureSession.pointer = { x: 1100, y: 640 };
-        const item = { capture: capture, mic: mic, services: services, usage: usage, addresses: addresses, cpu: cpu }[root.view] ?? menu;
+        const item = { capture: capture, mic: mic, services: services, usage: usage, addresses: addresses, controls: controlPanel, cpu: cpu }[root.view] ?? menu;
         item.grabToImage(result => {
           const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
           console.log(saved ? "Preview saved" : "Could not save the preview");

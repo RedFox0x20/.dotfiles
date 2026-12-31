@@ -23,6 +23,9 @@ Scope {
     { label: "RAM", usage: usage.memory?.usage, full: 90 }
   ].filter(item => typeof item.usage === "number")
 
+  // For ControlPanel.qml
+  readonly property var storage: usage.drives ?? []
+
   readonly property var drives: (usage.drives ?? []).map(drive =>
     ({ label: drive.name, usage: drive.usage, full: 90 }))
 

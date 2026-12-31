@@ -1,9 +1,11 @@
 // A simple top bar: workspaces, services, system usage, clock, drives, addresses,
-// volume, microphone and tray. Also the power menu, and the interface for screenshots
-// and recordings.
+// volume, microphone and tray. Also the control panel, the power menu, and the interface
+// for screenshots and recordings.
 //
 // Show or hide it with Super+B (hypr/hyprland.lua), or from a terminal:
 //   qs ipc call bar toggle|open|close
+// The control panel opens with the pointer in the top right corner, or with:
+//   qs ipc call controls toggle|open|close
 // The power menu is on Super+Escape:
 //   qs ipc call powermenu toggle|open|close
 // Screenshots and recordings are on Print:
@@ -28,7 +30,7 @@ ShellRoot {
 
   // Look
   readonly property int barHeight: 32
-  // Only for the power menu and Capture.qml, which need its icons. The bar uses BarText.qml.
+  // Only for icons, the power menu and Capture.qml. Other text uses BarText.qml.
   readonly property string fontFamily: "JetBrainsMono Nerd Font"
   // Matches the desktop background (misc.background_color in hypr/hyprland.lua)
   readonly property color barBackground: "#000000"
@@ -102,6 +104,88 @@ ShellRoot {
     }
   }
 
+  // The control panel. It opens with the pointer in the corner of the bar, and closes
+  // when the pointer has left both.
+  property ShellScreen controlScreen: null // where it is open, or null
+  property bool cornerHovered: false
+  property bool panelHeld: false
+  readonly property bool controlsHeld: cornerHovered || panelHeld
+  onControlsHeldChanged: {
+    if (controlsHeld) closeControls.stop();
+    else closeControls.restart();
+  }
+
+  // Time to move from the corner to the panel, or back after slipping off
+  Timer {
+    id: closeControls
+    interval: 400
+    onTriggered: root.controlScreen = null
+  }
+
+  IpcHandler {
+    target: "controls"
+
+    function toggle(): void {
+      if (root.controlScreen) close();
+      else open();
+    }
+    function open(): void {
+      const name = Hyprland.focusedMonitor?.name;
+      root.controlScreen = Quickshell.screens.find(screen => screen.name === name) ?? Quickshell.screens[0];
+    }
+    function close(): void { root.controlScreen = null; }
+  }
+
+  Controls {
+    id: controlData
+    active: root.controlScreen !== null
+    drives: usage.storage
+    onOpened: root.controlScreen = null
+  }
+
+  LazyLoader {
+    active: root.controlScreen !== null
+
+    PanelWindow {
+      id: controlWindow
+
+      screen: root.controlScreen
+      color: "transparent"
+      exclusionMode: ExclusionMode.Ignore // the margin already leaves out the bar
+      WlrLayershell.namespace: "control-panel"
+      WlrLayershell.layer: WlrLayer.Overlay
+      // Only takes the keyboard for the password of a network
+      WlrLayershell.keyboardFocus: controlPanel.typing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+      margins.top: root.barHeight
+      // With the space around the panel, so that the pointer can cross it
+      implicitWidth: controlPanel.implicitWidth + 6
+      implicitHeight: controlPanel.implicitHeight + 6
+
+      anchors {
+        top: true
+        right: true
+      }
+
+      readonly property bool held: panelHover.hovered || controlPanel.dragging || controlPanel.typing
+      onHeldChanged: root.panelHeld = held
+      Component.onDestruction: root.panelHeld = false // closed under the pointer
+
+      HoverHandler {
+        id: panelHover
+      }
+
+      ControlPanel {
+        id: controlPanel
+        y: 6
+        width: implicitWidth
+        height: implicitHeight
+        maximumHeight: (controlWindow.screen?.height ?? 1080) - root.barHeight - 12
+        controls: controlData
+        theme: root
+      }
+    }
+  }
+
   Capture {
     id: capture
     fontFamily: root.fontFamily
@@ -139,29 +223,24 @@ ShellRoot {
     objects: [root.sink, root.source]
   }
 
-  // Tray apps that can't open their own window when clicked, by tray ID:
-  //   title: only this window counts as the app's main window
-  //   open:  command that opens the window
-  //   menu:  the app has no window, so show its menu
-  readonly property var trayApps: ({
-    steam: { title: "Steam", open: ["steam", "steam://open/main"] },
-    udiskie: { menu: true }
-  })
+  // Tray apps without a window, by tray ID: clicking shows their menu
+  readonly property list<string> menuTrayApps: ["udiskie"]
+
+  // Tray apps that aren't shown: Discord and Steam open from the app launcher
+  readonly property var hiddenTrayApps: /^(discord|steam)(_|$)/i
 
   // Keeps the window list loaded. It starts empty, so without this the first
   // click would find no windows.
   readonly property var windows: Hyprland.toplevels
 
   // The open window of a tray app, or null. Tray IDs and window classes are
-  // similar but not equal: discord_status_icon_1 and discord, or blueman and
-  // blueman-manager.
+  // similar but not equal, such as blueman and blueman-manager.
   function trayWindow(item: SystemTrayItem): HyprlandToplevel {
     const id = item.id.toLowerCase();
-    const title = root.trayApps[id]?.title;
 
     return root.windows.values.find(window => {
       const app = (window.wayland?.appId ?? "").toLowerCase();
-      if (!id || !app || (title && window.title !== title)) return false;
+      if (!id || !app) return false;
       return app === id || id.startsWith(`${app}_`) || app.startsWith(`${id}-`);
     }) ?? null;
   }
@@ -169,12 +248,10 @@ ShellRoot {
   // Go to the app's window, or have the app open it
   function openTrayApp(item: SystemTrayItem): void {
     const window = root.trayWindow(item);
-    const command = root.trayApps[item.id.toLowerCase()]?.open;
 
     // Not window.wayland.activate(), which Hyprland ignores unless
     // misc.focus_on_activate is on
     if (window) Hyprland.dispatch(`hl.dsp.focus({ window = "address:0x${window.address}" })`);
-    else if (command) Quickshell.execDetached(command);
     else item.activate();
   }
 
@@ -359,21 +436,58 @@ ShellRoot {
 
       // Drives
       UsageText {
-        anchors.right: controls.left
+        anchors.right: barControls.left
         anchors.rightMargin: 14
         anchors.verticalCenter: parent.verticalCenter
         items: usage.drives
-        availableWidth: controls.x - 14 - (clockText.x + clockText.width) - 14
+        availableWidth: barControls.x - 14 - (clockText.x + clockText.width) - 14
         foreground: root.foreground
         mutedColor: root.muted
         failedColor: root.failed
       }
 
-      Row {
-        id: controls
+      // Opens the control panel, all the way into the corner
+      Item {
+        id: controlCorner
+
+        readonly property bool open: root.controlScreen !== null && root.controlScreen === bar.screen
 
         anchors.right: parent.right
-        anchors.rightMargin: 12
+        width: 46
+        height: parent.height
+
+        Text {
+          anchors.centerIn: parent
+          text: "\u{f062e}"
+          color: controlCorner.open ? root.accent : root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: 20
+        }
+
+        HoverHandler {
+          onHoveredChanged: {
+            root.cornerHovered = hovered;
+            if (hovered) openControls.restart();
+            else openControls.stop();
+          }
+        }
+
+        // Not when the pointer only passes by
+        Timer {
+          id: openControls
+          interval: 120
+          onTriggered: root.controlScreen = bar.screen
+        }
+
+        TapHandler {
+          onTapped: root.controlScreen = bar.screen
+        }
+      }
+
+      Row {
+        id: barControls
+
+        anchors.right: controlCorner.left
         anchors.verticalCenter: parent.verticalCenter
         spacing: 14
 
@@ -441,13 +555,13 @@ ShellRoot {
 
         // Tray: left click goes to the app, right click opens its menu
         Repeater {
-          model: SystemTray.items
+          model: SystemTray.items.values.filter(item => !root.hiddenTrayApps.test(item.id))
 
           IconImage {
             id: trayItem
 
             required property SystemTrayItem modelData
-            readonly property bool onlyMenu: modelData.onlyMenu || !!root.trayApps[modelData.id.toLowerCase()]?.menu
+            readonly property bool onlyMenu: modelData.onlyMenu || root.menuTrayApps.includes(modelData.id.toLowerCase())
 
             anchors.verticalCenter: parent?.verticalCenter
             implicitSize: 18

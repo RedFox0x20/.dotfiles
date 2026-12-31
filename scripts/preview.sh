@@ -2,14 +2,16 @@
 # Render part of the desktop shell (quickshell/) or hyprlauncher to a PNG, without
 # showing a window or touching the running bar or launcher.
 #
-# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage | addresses | cpu]
+# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage | addresses | controls [SECTION] | cpu]
 # SELECTED is the highlighted button, 0 to 4. "capture" shows the screenshot interface;
 # STATE is drag, window, monitor, screen, record or recording. "mic" shows the bar's microphone
 # indicator, on and muted. "services" shows the service indicators and panel, with
 # made-up states. "usage" shows the system usage with different amounts of room.
 # "addresses" shows the right half of the bar on a 1920 pixel wide monitor, with made-up
 # drives: connected, not connected, and with the full addresses of wider monitors.
-# "cpu" shows the panel with the processor cores, with made-up values.
+# "controls" shows the control panel with made-up values; SECTION is wifi, password, bluetooth,
+# tailscale, output, input or off. "cpu" shows the panel with the processor cores, with
+# made-up values.
 #
 #        preview.sh OUTPUT.png launcher [QUERY [KEYS]]
 # Uses the configuration in this repository and a copy of your launch history.
@@ -23,7 +25,7 @@ case "${1:-}" in
 esac
 
 view="${2:-power-menu}"
-[[ "$view" == power-menu || "$view" == capture || "$view" == mic || "$view" == services || "$view" == usage || "$view" == addresses || "$view" == cpu || "$view" == launcher ]] || die "unknown view '$view' (see --help)"
+[[ "$view" == power-menu || "$view" == capture || "$view" == mic || "$view" == services || "$view" == usage || "$view" == addresses || "$view" == controls || "$view" == cpu || "$view" == launcher ]] || die "unknown view '$view' (see --help)"
 
 output="$(realpath -- "$1")"
 runtime="$(mktemp -d)"

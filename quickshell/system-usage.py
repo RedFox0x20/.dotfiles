@@ -2,9 +2,9 @@
 
   {"cpu": {"usage": 12, "temperature": 60, "cores": [{"usage": 15, "threads": [30, 0]}]},
    "gpu": {"usage": 5, "temperature": 50}, "memory": {"usage": 48},
-   "drives": [{"name": "/", "usage": 70}]}
+   "drives": [{"name": "/", "path": "/", "usage": 70, "size": 2000000000, "free": 600000000}]}
 
-Usage is in percent, temperatures in degrees Celsius. Values that can't be read are
+Usage is in percent, temperatures in degrees Celsius, sizes in bytes. Values that can't be read are
 null. Only NVIDIA graphics cards are supported. Used by SystemUsage.qml.
 """
 
@@ -125,7 +125,10 @@ def drives():
         result.append({
             # Removable drives are in /run/media/<user>
             "name": os.path.basename(path) if path.startswith("/run/media/") else path,
+            "path": path,
             "usage": round(100 * used / (used + space.f_bavail)),
+            "size": space.f_blocks * space.f_frsize,
+            "free": space.f_bavail * space.f_frsize,
         })
     return result
 

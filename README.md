@@ -14,7 +14,7 @@ disks, monitors, network and keys before using it elsewhere.
 | | |
 |---|---|
 | Window manager | Hyprland, started through UWSM and configured in Lua |
-| Bar, power menu, screenshots | [Quickshell](https://quickshell.org), written for this setup |
+| Bar, control panel, power menu, screenshots | [Quickshell](https://quickshell.org), written for this setup |
 | App launcher | hyprlauncher, patched with a home view, filters, a list of all apps (F1) and more spacing |
 | Lock and idle | hyprlock and hypridle: locks after 10 minutes, then turns the screens off |
 | Login | greetd with tuigreet |
@@ -26,6 +26,8 @@ disks, monitors, network and keys before using it elsewhere.
 - The bar shows workspaces, system usage, drives, addresses, volume, the microphone and the tray.
   It also shows the SSH and VNC servers and the key agents, and can start and stop them.
   Click the processor's usage to see each core.
+- Moving the pointer into the top right corner opens a control panel: WiFi, Bluetooth, Tailscale,
+  sound, the brightness of each monitor, and free disk space.
 - Screenshots are saved in `~/Pictures/Screenshots` and copied. Recordings are saved in
   `~/Videos/Recordings`; the bar shows their length, and stops them with a click.
 - Each monitor has its own workspaces 1 to 10.
