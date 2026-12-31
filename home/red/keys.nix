@@ -50,7 +50,11 @@ in
 
   programs.git = {
     enable = true;
-    settings.user = identity;
+    settings = {
+      user = identity;
+      # The first push of a new branch also sets its upstream
+      push.autoSetupRemote = true;
+    };
   };
   # Key Manager saves which key signs commits in ~/.gitconfig. Without that file
   # git would write to its other one, which is read-only because it is made here.
