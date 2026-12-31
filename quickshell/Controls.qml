@@ -185,9 +185,11 @@ Scope {
   function tailscaleCommand(command: list<string>): void {
     if (tailscaleAction.running) return;
     tailscale = Object.assign({}, tailscale, { busy: true });
-    tailscaleAction.exec(["tailscale", ...command]);
+    tailscaleAction.exec(["timeout", "15", "tailscale", ...command]);
   }
-  function setTailscale(on: bool): void { tailscaleCommand(on ? ["up", "--timeout=15s"] : ["down"]); }
+  // "up" without options, even --timeout: with any, it refuses to run unless every setting
+  // that isn't the default is repeated
+  function setTailscale(on: bool): void { tailscaleCommand([on ? "up" : "down"]); }
   function setExitNode(address: string): void { tailscaleCommand(["set", `--exit-node=${address}`]); }
 
   function copy(text: string): void { Quickshell.execDetached(["wl-copy", "--", text]); }
