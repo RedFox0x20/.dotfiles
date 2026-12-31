@@ -23,8 +23,9 @@ Scope {
 
   function toggleSection(name: string): void { section = section === name ? "" : name; }
 
+  // In a unit of its own, as the application would otherwise close when the bar restarts
   function run(command: list<string>): void {
-    Quickshell.execDetached(command);
+    Quickshell.execDetached(["uwsm", "app", "--", ...command]);
     opened();
   }
 
@@ -273,5 +274,32 @@ Scope {
 
   // Storage
 
-  function openDrive(path: string): void { run(["xdg-open", path]); }
+  // Also keeps the list of applications loaded, which starts empty
+  readonly property var fileManagers: DesktopEntries.applications.values
+    .filter(app => app.categories.includes("FileManager") && !app.runInTerminal)
+
+  // The default application for folders if that is a file manager, as it can also be an
+  // editor such as VS Code. Otherwise one that is installed, or null.
+  function fileManager(defaultId: string): var {
+    return fileManagers.find(app => app.id === defaultId) ?? fileManagers[0] ?? null;
+  }
+
+  function openDrive(path: string): void {
+    folderDefault.path = path;
+    folderDefault.running = true;
+  }
+
+  Process {
+    id: folderDefault
+
+    property string path: ""
+
+    command: ["xdg-mime", "query", "default", "inode/directory"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const app = root.fileManager(text.trim().replace(/\.desktop$/, ""));
+        root.run([...(app?.command ?? ["xdg-open"]), folderDefault.path]);
+      }
+    }
+  }
 }
