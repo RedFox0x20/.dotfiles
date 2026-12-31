@@ -8,7 +8,8 @@
 # indicator, on and muted. "services" shows the service indicators and panel, with
 # made-up states. "usage" shows the system usage with different amounts of room.
 # "addresses" shows the right half of the bar on a 1920 pixel wide monitor, with made-up
-# drives, connected and not. "cpu" shows the panel with the processor cores, with made-up values.
+# drives: connected, not connected, and with the full addresses of wider monitors.
+# "cpu" shows the panel with the processor cores, with made-up values.
 #
 #        preview.sh OUTPUT.png launcher [QUERY [KEYS]]
 # Uses the configuration in this repository and a copy of your launch history.

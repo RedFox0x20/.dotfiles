@@ -187,6 +187,9 @@ ShellRoot {
 
       required property var modelData
 
+      // Leaves room for the drives
+      readonly property bool compact: width < 2400
+
       screen: modelData
       visible: root.barVisible
       color: root.barBackground
@@ -388,6 +391,7 @@ ShellRoot {
           anchors.verticalCenter: parent.verticalCenter
           label: "LAN"
           address: status.lanAddress
+          compact: bar.compact
           foreground: root.foreground
           mutedColor: root.muted
           accent: root.accent
@@ -395,8 +399,9 @@ ShellRoot {
 
         AddressText {
           anchors.verticalCenter: parent.verticalCenter
-          label: bar.width < 2400 ? "TS" : "Tailscale" // leaves room for the drives
+          label: bar.compact ? "TS" : "Tailscale"
           address: status.tailscaleAddress
+          compact: bar.compact
           foreground: root.foreground
           mutedColor: root.muted
           accent: root.accent

@@ -201,23 +201,24 @@ ShellRoot {
       }
     }
 
-    // The right half of the bar on a 1920 pixel wide monitor, connected and not
+    // The right half of the bar on a 1920 pixel wide monitor, connected and not, and
+    // with the full addresses of wider monitors, which leave too little room here
     Rectangle {
       id: addresses
 
       visible: root.view === "addresses"
       width: 960
-      height: 64
+      height: 96
       color: "#000000"
 
       Repeater {
-        model: ["192.0.2.10", ""]
+        model: [{ address: "192.0.2.10", compact: true }, { address: "", compact: true }, { address: "192.0.2.10", compact: false }]
 
         Item {
           id: half
 
           required property int index
-          required property string modelData
+          required property var modelData
 
           y: index * 32
           width: parent.width
@@ -257,7 +258,8 @@ ShellRoot {
                 required property string modelData
 
                 label: modelData
-                address: half.modelData
+                address: half.modelData.address
+                compact: half.modelData.compact
                 foreground: "#e6e8ee"
                 mutedColor: "#8b91a3"
                 accent: "#ff8cc6"
