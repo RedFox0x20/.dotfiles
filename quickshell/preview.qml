@@ -140,6 +140,8 @@ ShellRoot {
         }
 
         ServiceIndicators {
+          id: serviceIndicators
+
           x: 12
           anchors.verticalCenter: parent.verticalCenter
           services: root.services
@@ -153,6 +155,7 @@ ShellRoot {
       ServicePanel {
         x: 12
         y: 40
+        width: Math.round(serviceIndicators.width)
         services: root.services
         busy: ""
         background: "#1e212a"

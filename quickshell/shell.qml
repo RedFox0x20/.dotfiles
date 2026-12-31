@@ -355,7 +355,7 @@ ShellRoot {
 
         visible: shown
         color: "transparent"
-        implicitWidth: servicePanel.implicitWidth
+        implicitWidth: Math.round(indicators.width)
         implicitHeight: servicePanel.implicitHeight
         anchor.window: bar
         anchor.rect.x: indicators.x

@@ -1,5 +1,5 @@
 // Starts and stops the services shown in the bar. shell.qml puts it in a popup;
-// preview.qml renders it to an image.
+// preview.qml renders it to an image. Both make it as wide as the services in the bar.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -25,7 +25,6 @@ Rectangle {
     deactivating: "Stopping"
   })
 
-  implicitWidth: 360
   implicitHeight: rows.height + 16 // with the space in the rows, as much as at the sides
   radius: 10
   color: background
@@ -75,7 +74,7 @@ Rectangle {
         BarText {
           id: stateText
 
-          x: 156
+          x: 150
           anchors.verticalCenter: parent.verticalCenter // in line with the button
           text: root.busy === row.modelData.id ? "Waiting…" : root.stateNames[row.modelData.state] ?? "Unknown"
           color: row.modelData.state === "failed" ? root.failedColor
