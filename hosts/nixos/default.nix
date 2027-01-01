@@ -40,6 +40,10 @@
     };
     kernelPackages = pkgs.linuxPackages_latest;
     kernelModules = [ "ntsync" ]; # faster Windows thread syncing in Proton
+    # The text console, and so the login screen, has the size of the smallest
+    # monitor (HDMI-A-1). At 4K it fills only a corner of this monitor. Hyprland
+    # sets its own mode.
+    kernelParams = [ "video=DP-1:1920x1080@60" ];
   };
 
   # Storage and memory. The /steam device is in hardware-configuration.nix;
