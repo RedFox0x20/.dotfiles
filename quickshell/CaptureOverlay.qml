@@ -3,7 +3,7 @@
 // image.
 //
 // Left and Right choose what to capture, Tab switches between screenshot and
-// recording, Enter captures what is highlighted, and Escape closes.
+// recording, D changes the delay, Enter captures what is highlighted, and Escape closes.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -53,6 +53,9 @@ Item {
     case Qt.Key_Tab:
     case Qt.Key_Backtab:
       root.session.action = root.session.action === "record" ? "screenshot" : "record";
+      break;
+    case Qt.Key_D:
+      if (root.session.canSelect && !event.isAutoRepeat) root.session.nextDelay();
       break;
     case Qt.Key_Return:
     case Qt.Key_Enter:
@@ -264,7 +267,15 @@ Item {
         }
 
         Separator {
-          visible: sound.visible
+          visible: delay.visible
+        }
+
+        ToolButton {
+          id: delay
+          visible: root.session.canSelect
+          icon: "\u{f051b}"
+          label: root.session.delay > 0 ? `${root.session.delay} s delay` : "No delay"
+          onClicked: root.session.nextDelay()
         }
 
         ToolButton {

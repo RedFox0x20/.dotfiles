@@ -14,6 +14,8 @@ QtObject {
   property string target: "region" // or "window", "monitor" or "screen" (all monitors)
   property bool sound: true
   property bool microphone: false
+  property int delay: 0 // in seconds
+  readonly property list<int> delays: [0, 3, 5, 10]
 
   // Whether a recording runs, which can then be stopped instead of starting another
   property bool recording: false
@@ -42,7 +44,7 @@ QtObject {
   }
 
   signal closed
-  signal chosen(command: list<string>)
+  signal chosen(command: list<string>, delay: int, area: var)
 
   onActionChanged: if (action === "record" && target === "screen") target = "monitor"
   onTargetChanged: dragStart = null
@@ -50,6 +52,7 @@ QtObject {
   function reset(): void {
     action = "screenshot";
     target = "region";
+    delay = 0;
     pointer = null;
     dragStart = null;
   }
@@ -118,8 +121,12 @@ QtObject {
     target = targets[(index + step + targets.length) % targets.length].id;
   }
 
+  function nextDelay(): void {
+    delay = delays[(delays.indexOf(delay) + 1) % delays.length];
+  }
+
   function stop(): void {
-    chosen(["screen-record", "stop"]);
+    chosen(["screen-record", "stop"], 0, null);
   }
 
   // The commands are defined in modules/home/capture.nix
@@ -136,6 +143,6 @@ QtObject {
       : ["region", area];
     chosen(action === "record"
       ? ["screen-record", "start", ...what, ...(sound ? ["sound"] : []), ...(microphone ? ["microphone"] : [])]
-      : ["screenshot", ...what]);
+      : ["screenshot", ...what], delay, selection);
   }
 }

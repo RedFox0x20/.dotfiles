@@ -52,6 +52,7 @@ ShellRoot {
         recording: capture.shownState === "recording"
         action: ["record", "recording"].includes(capture.shownState) ? "record" : "screenshot"
         target: ["window", "monitor", "screen"].includes(capture.shownState) ? capture.shownState : "region"
+        delay: capture.shownState === "delay" ? 5 : 0
         dragStart: capture.shownState === "drag" ? { x: 300, y: 200 } : null
       }
 
@@ -70,6 +71,14 @@ ShellRoot {
         }
       }
 
+      CaptureCountdown {
+        x: 1240
+        y: 6
+        seconds: captureSession.delay
+        record: false
+        color: "#ff8cc6"
+      }
+
       RecordingIndicator {
         x: 1400
         y: 6
@@ -78,7 +87,20 @@ ShellRoot {
         failedColor: "#ff6b6b"
       }
 
+      CaptureArea {
+        visible: ["countdown", "flash"].includes(capture.shownState)
+        anchors.fill: parent
+        area: captureSession.windows[0]
+        originX: 0
+        originY: 0
+        background: "#1e212a"
+        foreground: "#e6e8ee"
+        accent: "#ff8cc6"
+        seconds: capture.shownState === "countdown" ? 3 : 0
+      }
+
       CaptureOverlay {
+        visible: !["countdown", "flash"].includes(capture.shownState)
         anchors.fill: parent
         session: captureSession
         originX: 0

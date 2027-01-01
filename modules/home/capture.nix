@@ -33,6 +33,8 @@ let
       file="$dir/$(date +%Y-%m-%d_%H-%M-%S).png"
 
       grim "''${options[@]}" "$file"
+      # Lights up what is in the picture. In one argument, as a region can start with a minus.
+      qs ipc call capture flash "$*" || true
       wl-copy --type image/png < "$file"
       notify-send --icon "$file" "Screenshot saved and copied" "$file"
     '';

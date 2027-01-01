@@ -34,6 +34,9 @@ disks, monitors, network and keys before using it elsewhere.
   sound, the brightness of each monitor, and free disk space.
 - Screenshots are saved in `~/Pictures/Screenshots` and copied. Recordings are saved in
   `~/Videos/Recordings`; the bar shows their length, and stops them with a click.
+- Both can wait 3, 5 or 10 seconds: click the delay in the toolbar, or press D. A countdown
+  shows on the screen and in the bar; click the one in the bar or press Print to cancel.
+- The screen flashes where a screenshot was taken.
 - Each monitor has its own workspaces 1 to 10.
 - Other programs get quieter while somebody talks in Discord. Easy Effects does that, and has an equalizer.
   Its settings are saved in `hosts/nixos/easyeffects`, to commit.

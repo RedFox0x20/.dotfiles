@@ -4,7 +4,7 @@
 #
 # Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage | addresses | controls [SECTION] | cpu | calendar [MONTHS] | tailscale [off | exit]]
 # SELECTED is the highlighted button, 0 to 4. "capture" shows the screenshot interface;
-# STATE is drag, window, monitor, screen, record or recording. "mic" shows the bar's microphone
+# STATE is drag, window, monitor, screen, delay, countdown, flash, record or recording. "mic" shows the bar's microphone
 # indicator, on and muted. "services" shows the service indicators and panel, with
 # made-up states. "usage" shows the system usage with different amounts of room.
 # "addresses" shows the right half of the bar on a 1920 pixel wide monitor, with made-up

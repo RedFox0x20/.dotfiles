@@ -582,6 +582,15 @@ ShellRoot {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 14
 
+        // The delay before a screenshot or recording: click to cancel
+        CaptureCountdown {
+          anchors.verticalCenter: parent.verticalCenter
+          seconds: capture.countdown
+          record: capture.countdownRecords
+          color: root.accent
+          onClicked: capture.cancelCountdown()
+        }
+
         // The running recording: click to stop
         RecordingIndicator {
           anchors.verticalCenter: parent.verticalCenter

@@ -24,8 +24,26 @@ Scope {
   readonly property bool recording: recordingSince > 0
   property real recordingSince: 0 // in seconds since 1970, or 0
 
+  // The seconds until a delayed screenshot or recording, or 0
+  property int countdown: 0
+  property var countdownArea: null
+  property var flashArea: null // lit up after a screenshot, or null
+  readonly property bool countdownRecords: run.command[0] === "screen-record"
+
+  function cancelCountdown(): void { countdown = 0; }
+
   function stopRecording(): void {
     Quickshell.execDetached(["screen-record", "stop"]);
+  }
+
+  // The area of a screenshot, from the arguments of the command
+  function areaOf(what: string): var {
+    const monitors = captureSession.monitors;
+    if (what === "screen") return captureSession.bounds(monitors);
+    const monitor = what.match(/^monitor (.+)$/);
+    if (monitor) return monitors.find(other => other.name === monitor[1]) ?? null;
+    const region = what.match(/^region (-?\d+),(-?\d+) (\d+)x(\d+)$/)?.slice(1).map(Number);
+    return region ? { x: region[0], y: region[1], width: region[2], height: region[3] } : null;
   }
 
   // The windows that can be seen, the topmost first. Hyprland doesn't tell the order,
@@ -65,6 +83,11 @@ Scope {
     }
     function open(): void {
       if (root.shown) return;
+      // Only cancels, so that the same key stops a countdown without seeing the bar
+      if (root.countdown > 0) {
+        root.cancelCountdown();
+        return;
+      }
       // The sizes of windows are only updated on request
       Hyprland.refreshMonitors();
       Hyprland.refreshToplevels();
@@ -73,6 +96,11 @@ Scope {
       root.shown = true;
     }
     function close(): void { root.shown = false; }
+    // Called by screenshot once it has the picture, with its own arguments
+    function flash(what: string): void {
+      root.flashArea = root.areaOf(what);
+      flashEnd.restart();
+    }
     // Called by screen-record when a recording starts or ends
     function refresh(): void { recordingState.running = true; }
   }
@@ -86,14 +114,35 @@ Scope {
     windows: root.shown ? root.visibleWindows() : []
     recording: root.recording
     onClosed: root.shown = false
-    onChosen: command => {
+    onChosen: (command, delay, area) => {
       root.shown = false;
       run.command = command;
-      run.start();
+      root.countdownArea = area;
+      root.countdown = delay;
+      if (delay === 0) run.start();
     }
   }
 
-  // Gives the interface time to disappear, so that it isn't in the picture
+  Timer {
+    interval: 1000
+    running: root.countdown > 0
+    repeat: true
+    onTriggered: {
+      root.countdown--;
+      if (root.countdown === 0) run.start();
+    }
+  }
+
+  // A little longer than the flash in CaptureArea.qml
+  Timer {
+    id: flashEnd
+
+    interval: 600
+    onTriggered: root.flashArea = null
+  }
+
+  // Gives the interface and the countdown time to disappear, so that they
+  // aren't in the picture
   Timer {
     id: run
 
@@ -113,6 +162,29 @@ Scope {
     stdout: StdioCollector {
       onStreamFinished: root.recordingSince = /^ActiveState=active$/m.test(text)
         ? Number(text.match(/^ActiveEnterTimestamp=@(\d+)/m)?.[1] ?? 0) : 0
+    }
+  }
+
+  Variants {
+    model: root.countdown > 0 ? Quickshell.screens : []
+
+    CaptureAreaWindow {
+      area: root.countdownArea
+      background: root.background
+      foreground: root.foreground
+      accent: root.accent
+      seconds: root.countdown
+    }
+  }
+
+  Variants {
+    model: root.flashArea ? Quickshell.screens : []
+
+    CaptureAreaWindow {
+      area: root.flashArea
+      background: root.background
+      foreground: root.foreground
+      accent: root.accent
     }
   }
 
