@@ -449,6 +449,21 @@ ShellRoot {
         // Below the address, but not past the edge of the screen
         anchor.rect.x: Math.min(barControls.x + tailscaleText.x, bar.width - implicitWidth - 6)
         anchor.rect.y: root.barHeight + 6
+        onVisibleChanged: closeTailscale.stop() // left over from the last time
+
+        // Closes a while after the pointer has left, unless it comes back
+        HoverHandler {
+          onHoveredChanged: {
+            if (hovered || !tailscalePopup.visible) closeTailscale.stop();
+            else closeTailscale.restart();
+          }
+        }
+
+        Timer {
+          id: closeTailscale
+          interval: 3000
+          onTriggered: root.tailscaleScreen = null
+        }
 
         TailscalePanel {
           id: tailscalePanel
