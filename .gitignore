@@ -1,0 +1,3 @@
+# Easy Effects also keeps its window size and last open page in this file, so it
+# changes with every use. modules/home/easyeffects.nix has the settings to restore.
+/hosts/*/easyeffects/easyeffectsrc

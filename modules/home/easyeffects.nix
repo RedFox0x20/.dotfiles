@@ -6,7 +6,15 @@
 # What makes other programs quieter, and should stay as it is:
 # - easyeffectsrc: "blocklist" has the voice calls, which play as they are on the
 #   output from modules/nixos/pipewire.nix. "processAllInputs" is off, to leave the
-#   microphone alone.
+#   microphone alone. Git ignores this file, as it changes with every use. On a new
+#   installation, create it in the settings folder before starting Easy Effects:
+#     [EffectsPipelines]
+#     processAllInputs=false
+#     [StreamInputs]
+#     plugins=rnnoise#0
+#     [StreamOutputs]
+#     blocklist=WEBRTC VoiceEngine,voice-chat-output
+#     plugins=equalizer#0,compressor#0
 # - compressorrc: "sidechainInputDevice" is that output, which the compressor
 #   listens to. While somebody talks it silences "wet", which leaves "dry": a
 #   quarter of the sound, 12 dB less. Together they are the full sound.
