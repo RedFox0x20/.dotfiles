@@ -104,52 +104,39 @@ ShellRoot {
     }
   }
 
-  // The control panel. It opens with the pointer in the corner of the bar, and closes
-  // when the pointer has left both.
-  property ShellScreen controlScreen: null // where it is open, or null
-  property bool cornerHovered: false
-  property bool panelHeld: false
-  readonly property bool controlsHeld: cornerHovered || panelHeld
-  onControlsHeldChanged: {
-    if (controlsHeld) closeControls.stop();
-    else closeControls.restart();
-  }
-
-  // Time to move from the corner to the panel, or back after slipping off
-  Timer {
-    id: closeControls
-    interval: 400
-    onTriggered: root.controlScreen = null
+  // The control panel. It opens with the pointer in the corner of the bar.
+  HoverPanel {
+    id: controlHover
   }
 
   IpcHandler {
     target: "controls"
 
     function toggle(): void {
-      if (root.controlScreen) close();
+      if (controlHover.screen) close();
       else open();
     }
     function open(): void {
       const name = Hyprland.focusedMonitor?.name;
-      root.controlScreen = Quickshell.screens.find(screen => screen.name === name) ?? Quickshell.screens[0];
+      controlHover.screen = Quickshell.screens.find(screen => screen.name === name) ?? Quickshell.screens[0];
     }
-    function close(): void { root.controlScreen = null; }
+    function close(): void { controlHover.screen = null; }
   }
 
   Controls {
     id: controlData
-    active: root.controlScreen !== null
+    active: controlHover.screen !== null
     drives: usage.storage
-    onOpened: root.controlScreen = null
+    onOpened: controlHover.screen = null
   }
 
   LazyLoader {
-    active: root.controlScreen !== null
+    active: controlHover.screen !== null
 
     PanelWindow {
       id: controlWindow
 
-      screen: root.controlScreen
+      screen: controlHover.screen
       color: "transparent"
       exclusionMode: ExclusionMode.Ignore // the margin already leaves out the bar
       WlrLayershell.namespace: "control-panel"
@@ -167,8 +154,8 @@ ShellRoot {
       }
 
       readonly property bool held: panelHover.hovered || controlPanel.dragging || controlPanel.typing
-      onHeldChanged: root.panelHeld = held
-      Component.onDestruction: root.panelHeld = false // closed under the pointer
+      onHeldChanged: controlHover.panelHeld = held
+      Component.onDestruction: controlHover.panelHeld = false // closed under the pointer
 
       HoverHandler {
         id: panelHover
@@ -184,8 +171,8 @@ ShellRoot {
         tailscale: tailscaleData
         onTailscaleClicked: {
           root.barVisible = true; // the panel hangs from the bar
-          root.tailscaleScreen = root.controlScreen;
-          root.controlScreen = null;
+          tailscaleHover.screen = controlHover.screen;
+          controlHover.screen = null;
         }
         theme: root
       }
@@ -216,13 +203,15 @@ ShellRoot {
     showProviders: root.openServicePanels > 0
   }
 
-  // Where the panel with the Tailscale computers is open, or null
-  property ShellScreen tailscaleScreen: null
+  // The panel with the Tailscale computers. It opens with the pointer on the address.
+  HoverPanel {
+    id: tailscaleHover
+  }
 
   TailscaleHosts {
     id: tailscaleData
-    showServices: root.tailscaleScreen !== null && root.barVisible
-    active: showServices || root.controlScreen !== null
+    showServices: tailscaleHover.screen !== null && root.barVisible
+    active: showServices || controlHover.screen !== null
   }
 
   SystemUsage {
@@ -441,7 +430,7 @@ ShellRoot {
       PopupWindow {
         id: tailscalePopup
 
-        visible: root.tailscaleScreen !== null && root.tailscaleScreen === bar.screen && root.barVisible
+        visible: tailscaleHover.screen !== null && tailscaleHover.screen === bar.screen && root.barVisible
         color: "transparent"
         implicitWidth: tailscalePanel.implicitWidth
         implicitHeight: tailscalePanel.implicitHeight
@@ -449,20 +438,13 @@ ShellRoot {
         // Below the address, but not past the edge of the screen
         anchor.rect.x: Math.min(barControls.x + tailscaleText.x, bar.width - implicitWidth - 6)
         anchor.rect.y: root.barHeight + 6
-        onVisibleChanged: closeTailscale.stop() // left over from the last time
 
-        // Closes a while after the pointer has left, unless it comes back
+        readonly property bool held: visible && tailscalePanelHover.hovered
+        onHeldChanged: tailscaleHover.panelHeld = held
+        Component.onDestruction: if (held) tailscaleHover.panelHeld = false
+
         HoverHandler {
-          onHoveredChanged: {
-            if (hovered || !tailscalePopup.visible) closeTailscale.stop();
-            else closeTailscale.restart();
-          }
-        }
-
-        Timer {
-          id: closeTailscale
-          interval: 3000
-          onTriggered: root.tailscaleScreen = null
+          id: tailscalePanelHover
         }
 
         TailscalePanel {
@@ -472,7 +454,7 @@ ShellRoot {
           tailscale: tailscaleData
           theme: root
           maximumHeight: (bar.screen?.height ?? 1080) - root.barHeight - 12
-          onOpened: root.tailscaleScreen = null
+          onOpened: tailscaleHover.screen = null
         }
       }
 
@@ -501,7 +483,7 @@ ShellRoot {
       Item {
         id: controlCorner
 
-        readonly property bool open: root.controlScreen !== null && root.controlScreen === bar.screen
+        readonly property bool open: controlHover.screen !== null && controlHover.screen === bar.screen
 
         anchors.right: parent.right
         width: 46
@@ -515,23 +497,10 @@ ShellRoot {
           font.pixelSize: 20
         }
 
-        HoverHandler {
-          onHoveredChanged: {
-            root.cornerHovered = hovered;
-            if (hovered) openControls.restart();
-            else openControls.stop();
-          }
-        }
-
-        // Not when the pointer only passes by
-        Timer {
-          id: openControls
-          interval: 120
-          onTriggered: root.controlScreen = bar.screen
-        }
-
-        TapHandler {
-          onTapped: root.controlScreen = bar.screen
+        HoverTrigger {
+          anchors.fill: parent
+          panel: controlHover
+          screen: bar.screen
         }
       }
 
@@ -562,19 +531,25 @@ ShellRoot {
           accent: root.accent
         }
 
-        // Address on Tailscale: click to open or close the panel with its computers
+        // Address on Tailscale: opens the panel with its computers
         AddressText {
           id: tailscaleText
 
           anchors.verticalCenter: parent.verticalCenter
           hasPanel: true
-          onClicked: root.tailscaleScreen = tailscalePopup.visible ? null : bar.screen
           label: bar.compact ? "TS" : "Tailscale"
           address: status.tailscaleAddress
           compact: bar.compact
           foreground: root.foreground
           mutedColor: root.muted
           accent: root.accent
+
+          HoverTrigger {
+            anchors.fill: parent
+            anchors.margins: -7 // up to the texts next to it, and the edges of the bar
+            panel: tailscaleHover
+            screen: bar.screen
+          }
         }
 
         // Volume: scroll to change, click to mute
