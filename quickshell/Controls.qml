@@ -174,8 +174,12 @@ Scope {
     };
   }
 
+  // Devices that only pass sound on, to or from Easy Effects, and aren't for choosing
+  readonly property var hiddenAudioDevices: ["easyeffects_sink", "easyeffects_source", "voice-chat"]
+
   function audioDevices(sinks: bool, current: var): var {
-    return Pipewire.nodes.values.filter(node => node.audio && !node.isStream && node.isSink === sinks)
+    return Pipewire.nodes.values.filter(node => node.audio && !node.isStream && node.isSink === sinks
+        && !hiddenAudioDevices.includes(node.name))
       .map(node => ({ id: node.id, name: node.description || node.name, current: node === current }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }

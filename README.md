@@ -34,6 +34,7 @@ disks, monitors, network and keys before using it elsewhere.
 - Screenshots are saved in `~/Pictures/Screenshots` and copied. Recordings are saved in
   `~/Videos/Recordings`; the bar shows their length, and stops them with a click.
 - Each monitor has its own workspaces 1 to 10.
+- Other programs get quieter while somebody talks in Discord. Easy Effects does that, and has an equalizer.
 - Brave, Discord and Steam open at login, each in its own place.
 
 ### Games

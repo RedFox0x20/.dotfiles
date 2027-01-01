@@ -12,6 +12,7 @@
     ../../modules/home/claude-code.nix
     ../../modules/home/clipboard.nix
     ../../modules/home/direnv.nix
+    ../../modules/home/easyeffects.nix
     ../../modules/home/fonts.nix
     ../../modules/home/gh.nix
     ../../modules/home/hypridle.nix
