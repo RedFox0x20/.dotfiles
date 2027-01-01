@@ -29,7 +29,9 @@
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/hyprlauncher
           { };
 
-      # The patched VNC server, and the program that tells it where the cursor is
+      # The patched VNC server, and the program that tells it where the cursor is.
+      # Use them together, so that the picture follows the cursor between monitors
+      # (docs/using-patches.md).
       packages.x86_64-linux.tigervnc =
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/tigervnc
           { };

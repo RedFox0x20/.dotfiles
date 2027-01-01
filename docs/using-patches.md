@@ -5,7 +5,7 @@ You can use any of the [patches](patches.md) without the rest of this configurat
 | You want | Do this |
 |---|---|
 | The whole patched launcher | Use the `hyprlauncher` package, as in the [example flake](../examples/hyprlauncher/flake.nix) |
-| The whole patched VNC server | Use the `tigervnc` package, [set up as below](#tigervnc) |
+| The whole patched VNC server | Use the `tigervnc` and `vnc-follow-cursor` packages together, [set up as below](#tigervnc) |
 | Some patches, updated with `nix flake update` | [Add this repository as a source](#add-this-repository-as-a-source) |
 | One patch that never changes | [Fetch a single file](#fetch-a-single-file), or copy it into your own repository |
 
@@ -101,7 +101,21 @@ pkgs.callPackage "${inputs.redfox-patches}/pkgs/hyprlauncher" { }
 
 ### TigerVNC
 
-With every patch, built with your own nixpkgs. This is a home-manager module:
+This is for using a desktop with several monitors over VNC, from a viewer that shows one monitor at a
+time. The picture follows the cursor from monitor to monitor. It takes two packages:
+
+| Package | What it does |
+|---|---|
+| `tigervnc` | The patched server, `w0vncserver`. It shares one monitor, and can switch to another. |
+| `vnc-follow-cursor` | Tells the server which monitor the cursor is on in Hyprland. It is a separate program, not a patch. |
+
+**On Hyprland, use them together.** The server also works alone, but then the picture only switches
+when you push the pointer against an edge in the viewer. It stays behind when the cursor moves in
+another way, such as with a keyboard shortcut or the real mouse. `vnc-follow-cursor` does nothing useful
+without the server.
+
+Installing both is not enough: `W0VNCSERVER_FOLLOW_COMMAND` has to give the server the command to run.
+This home-manager module does that, with every patch and built with your own nixpkgs:
 
 ```nix
 { inputs, lib, pkgs, ... }:
@@ -129,13 +143,12 @@ in
 - `Restart=always` is needed because the server exits when the monitor shown goes away.
 - `follow-cursor.nix` is for Hyprland only, and needs `HYPRLAND_INSTANCE_SIGNATURE` in the environment of
   the systemd user session. For another compositor, give a command that prints the name of the monitor
-  under the cursor each time it changes. Without one, only pushing the pointer against an edge switches
-  monitors.
+  under the cursor each time it changes.
 - The other [environment variables](patches.md#2-changing-screenspatch) are optional.
 - The service used here, which checks the login password and locks the session, is in
   [modules/home/vnc.nix](../modules/home/vnc.nix).
 
-The same packages are outputs of this flake, `tigervnc` and `vnc-follow-cursor`, built with its nixpkgs.
+Both packages are also outputs of this flake, built with its nixpkgs. Set them up in the same way.
 For only some of the patches, use `overrideAttrs` as in [One patch](#one-patch).
 
 ## Fetch a single file

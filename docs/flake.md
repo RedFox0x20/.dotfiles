@@ -35,8 +35,8 @@ both `stateVersion` settings alone: they record the first installed version, not
 |---|---|
 | `nixosConfigurations.nixos` | The whole system. `nr` builds this one. |
 | `packages.x86_64-linux.hyprlauncher` | The patched launcher, for use in other flakes. See the [example](../examples/hyprlauncher/flake.nix). |
-| `packages.x86_64-linux.tigervnc` | The patched VNC server, for use in other flakes. See [how to set it up](using-patches.md#tigervnc). |
-| `packages.x86_64-linux.vnc-follow-cursor` | Tells that server which monitor the cursor is on in Hyprland |
+| `packages.x86_64-linux.tigervnc` | The patched VNC server, for use in other flakes. On Hyprland, use it with `vnc-follow-cursor`. See [how to set them up](using-patches.md#tigervnc). |
+| `packages.x86_64-linux.vnc-follow-cursor` | Tells that server which monitor the cursor is on in Hyprland, so that the picture follows it. Only useful with `tigervnc`. |
 | `packages.x86_64-linux.hyprlauncher-preview` | A build that only draws to an image, for [scripts/preview.sh](../scripts/preview.sh) |
 | `formatter.x86_64-linux` | Makes `nix fmt` format the Nix files |
 
