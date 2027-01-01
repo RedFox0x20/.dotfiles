@@ -5,6 +5,7 @@ You can use any of the [patches](patches.md) without the rest of this configurat
 | You want | Do this |
 |---|---|
 | The whole patched launcher | Use the `hyprlauncher` package, as in the [example flake](../examples/hyprlauncher/flake.nix) |
+| The whole patched VNC server | Use the `tigervnc` package, [set up as below](#tigervnc) |
 | Some patches, updated with `nix flake update` | [Add this repository as a source](#add-this-repository-as-a-source) |
 | One patch that never changes | [Fetch a single file](#fetch-a-single-file), or copy it into your own repository |
 
@@ -100,30 +101,42 @@ pkgs.callPackage "${inputs.redfox-patches}/pkgs/hyprlauncher" { }
 
 ### TigerVNC
 
+With every patch, built with your own nixpkgs. This is a home-manager module:
+
 ```nix
-{ inputs, pkgs, ... }:
+{ inputs, lib, pkgs, ... }:
 
 let
   patches = "${inputs.redfox-patches}/pkgs";
+  tigervnc = pkgs.callPackage "${patches}/tigervnc" { };
+  follow-cursor = pkgs.callPackage "${patches}/tigervnc/follow-cursor.nix" { };
 in
 {
-  environment.systemPackages = [
-    (pkgs.tigervnc.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [
-        "${patches}/tigervnc/pointer-output.patch"
-        "${patches}/tigervnc/changing-screens.patch"
-        "${patches}/tigervnc/follow-pointer.patch"
-        "${patches}/tigervnc/lost-connection.patch"
-      ];
-    }))
-  ];
+  systemd.user.services.w0vncserver = {
+    Unit.After = [ "graphical-session.target" ];
+    Unit.PartOf = [ "graphical-session.target" ];
+    Install.WantedBy = [ "graphical-session.target" ];
+    Service = {
+      Environment = [ "W0VNCSERVER_FOLLOW_COMMAND=${lib.getExe follow-cursor}" ];
+      # Add your security options here, such as -SecurityTypes and -PasswordFile
+      ExecStart = "${tigervnc}/bin/w0vncserver -rfbport=5900";
+      Restart = "always";
+    };
+  };
 }
 ```
 
-`changing-screens.patch` makes `w0vncserver` exit when the shared monitor goes away, so run it from
-something that restarts it, such as a systemd service with `Restart=always`. Its
-[environment variables](patches.md#2-changing-screenspatch) are optional. The service used here is in
-[modules/home/vnc.nix](../modules/home/vnc.nix).
+- `Restart=always` is needed because the server exits when the monitor shown goes away.
+- `follow-cursor.nix` is for Hyprland only, and needs `HYPRLAND_INSTANCE_SIGNATURE` in the environment of
+  the systemd user session. For another compositor, give a command that prints the name of the monitor
+  under the cursor each time it changes. Without one, only pushing the pointer against an edge switches
+  monitors.
+- The other [environment variables](patches.md#2-changing-screenspatch) are optional.
+- The service used here, which checks the login password and locks the session, is in
+  [modules/home/vnc.nix](../modules/home/vnc.nix).
+
+The same packages are outputs of this flake, `tigervnc` and `vnc-follow-cursor`, built with its nixpkgs.
+For only some of the patches, use `overrideAttrs` as in [One patch](#one-patch).
 
 ## Fetch a single file
 

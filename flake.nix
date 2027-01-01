@@ -29,6 +29,14 @@
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/hyprlauncher
           { };
 
+      # The patched VNC server, and the program that tells it where the cursor is
+      packages.x86_64-linux.tigervnc =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/tigervnc
+          { };
+      packages.x86_64-linux.vnc-follow-cursor =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/tigervnc/follow-cursor.nix
+          { };
+
       # For scripts/preview.sh
       packages.x86_64-linux.hyprlauncher-preview =
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/hyprlauncher

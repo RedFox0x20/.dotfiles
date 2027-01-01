@@ -6,11 +6,12 @@ Three programs are changed from what nixpkgs ships:
 |---|---|---|
 | [hyprlauncher](#hyprlauncher) | It has no settings for spacing, and lacks a home view, filters and a full app list | [pkgs/hyprlauncher/default.nix](../pkgs/hyprlauncher/default.nix) |
 | [hyprtoolkit](#hyprtoolkit) | hyprlauncher draws its window with this library, which needed two fixes | The same file |
-| [TigerVNC](#tigervnc) | Its Wayland server mishandles several monitors, and monitors that go away | [modules/home/vnc.nix](../modules/home/vnc.nix) |
+| [TigerVNC](#tigervnc) | Its Wayland server mishandles several monitors, and monitors that go away | [pkgs/tigervnc/default.nix](../pkgs/tigervnc/default.nix) |
 
 The patches apply only where they are used. There is no overlay, so `pkgs.hyprlauncher`,
 `pkgs.hyprtoolkit` and `pkgs.tigervnc` are still the originals. In a module, get the patched launcher
-with `pkgs.callPackage ../../pkgs/hyprlauncher { }`.
+with `pkgs.callPackage ../../pkgs/hyprlauncher { }`, and the VNC server with
+`pkgs.callPackage ../../pkgs/tigervnc { }`.
 
 Patched programs are compiled on this computer, as the public binary cache only has the originals.
 
@@ -128,8 +129,8 @@ the monitor that the cursor is on. It switches when:
   without a monitor behind them do nothing, as at the computer itself.
 - the cursor moves to another monitor in another way, such as with the real mouse or a keyboard
   shortcut. Wayland doesn't tell programs where the cursor is, so the command in
-  `W0VNCSERVER_FOLLOW_COMMAND` has to print the monitor's name each time it changes. Here it listens to
-  Hyprland. The server waits until the viewer's pointer has been still for 0.2 seconds.
+  `W0VNCSERVER_FOLLOW_COMMAND` has to print the monitor's name each time it changes. Here that is
+  [follow-cursor.py](../pkgs/tigervnc/follow-cursor.py), which listens to Hyprland. The server waits until the viewer's pointer has been still for 0.2 seconds.
 
 The picture takes the size of the new monitor. A viewer that doesn't support this is disconnected.
 The edges are only found if the monitors touch and their scales are whole numbers.
@@ -156,8 +157,8 @@ happens, so the system keeps working.
 
 To check that they still apply and compile:
 
-    nix build --no-link ~/.dotfiles#hyprlauncher ~/.dotfiles#hyprlauncher-preview
-    ~/.dotfiles/scripts/rebuild.sh build    # everything, including TigerVNC
+    nix build --no-link ~/.dotfiles#hyprlauncher ~/.dotfiles#hyprlauncher-preview ~/.dotfiles#tigervnc
+    ~/.dotfiles/scripts/rebuild.sh build    # everything
 
 `scripts/check.sh` does not build, so it does not notice a patch that fails.
 

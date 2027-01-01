@@ -28,14 +28,8 @@
 }:
 
 let
-  tigervnc = pkgs.tigervnc.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [
-      ../../pkgs/tigervnc/pointer-output.patch
-      ../../pkgs/tigervnc/changing-screens.patch
-      ../../pkgs/tigervnc/follow-pointer.patch
-      ../../pkgs/tigervnc/lost-connection.patch
-    ];
-  });
+  tigervnc = pkgs.callPackage ../../pkgs/tigervnc { };
+  follow-cursor = pkgs.callPackage ../../pkgs/tigervnc/follow-cursor.nix { };
 
   # Runs after someone logs in over VNC, to make sure there is a screen to share.
   # Screens turn off again when idle (hypridle.nix).
@@ -66,42 +60,6 @@ let
       timeout 2 hyprctl dispatch 'hl.dsp.dpms({ action = "on" })'
     '';
   };
-
-  # Prints the name of the monitor that the cursor is on, now and each time it
-  # changes. Hyprland focuses the monitor under the cursor, and moves the cursor
-  # along when the focus goes to another monitor.
-  follow-cursor = pkgs.writers.writePython3Bin "vnc-follow-cursor" { } ''
-    import json
-    import os
-    import socket
-
-    directory = os.path.join(
-        os.environ["XDG_RUNTIME_DIR"],
-        "hypr",
-        os.environ["HYPRLAND_INSTANCE_SIGNATURE"],
-    )
-
-
-    def connect(name):
-        connection = socket.socket(socket.AF_UNIX)
-        connection.connect(os.path.join(directory, name))
-        return connection
-
-
-    # Before asking for the current monitor, to not miss a change in between
-    events = connect(".socket2.sock").makefile(errors="replace")
-
-    with connect(".socket.sock") as request:
-        request.sendall(b"j/monitors")
-        for monitor in json.load(request.makefile()):
-            if monitor["focused"]:
-                print(monitor["name"], flush=True)
-
-    for line in events:
-        event, _, data = line.rstrip("\n").partition(">>")
-        if event == "focusedmon":  # data: monitor,workspace
-            print(data.split(",")[0], flush=True)
-  '';
 
   # Runs after the last client has left, and again when the server stops, in case
   # it crashed or was restarted while someone was connected.
