@@ -1,0 +1,10 @@
+[soe][Compressor#0]
+attack=50
+dry=-12.04
+ratio=100
+release=500
+sidechainInputDevice=voice-chat
+sidechainMode=1
+sidechainType=2
+threshold=-50
+wet=-2.5

@@ -129,6 +129,7 @@
     users.red = {
       imports = [ ../../home/red ];
       vnc.output = "DP-1"; # primaryMonitor in hypr/hyprland.lua
+      easyEffects.settings = "hosts/nixos/easyeffects";
     };
   };
 
