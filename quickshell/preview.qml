@@ -172,14 +172,14 @@ ShellRoot {
       readonly property var items: [
         { label: "CPU", usage: 7, temperature: 60, hot: 90 },
         { label: "GPU", usage: 100, temperature: 88, hot: 85 },
-        { label: "RAM", usage: 48, full: 90 },
-        { label: "VRAM", usage: 91, full: 90 },
+        { label: "RAM", usage: 30, used: 9.4 * 1024 ** 3, total: 31.3 * 1024 ** 3, full: 90 },
+        { label: "VRAM", usage: 91, used: 10.9 * 1024 ** 3, total: 12 * 1024 ** 3, full: 90 },
         { label: "/", usage: 93, full: 90 },
         { label: "Holiday <photos> 2026", usage: 57, full: 90 }
       ]
 
       visible: root.view === "usage"
-      width: 730
+      width: 850
       height: 96
       color: "#000000"
 
@@ -190,7 +190,7 @@ ShellRoot {
 
         // Enough room, without temperatures, and too little room
         Repeater {
-          model: [690, 620, 300]
+          model: [820, 680, 300]
 
           UsageText {
             required property int modelData

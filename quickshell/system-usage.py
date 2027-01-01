@@ -1,7 +1,8 @@
 """Print how busy this computer is every few seconds, as one line of JSON:
 
   {"cpu": {"usage": 12, "temperature": 60, "cores": [{"usage": 15, "threads": [30, 0]}]},
-   "gpu": {"usage": 5, "temperature": 50, "memory": 20}, "memory": {"usage": 48},
+   "gpu": {"usage": 5, "temperature": 50, "memory": {"usage": 25, "used": 3221225472, "total": 12884901888}},
+   "memory": {"usage": 50, "used": 17179869184, "total": 34359738368},
    "drives": [{"name": "/", "path": "/", "usage": 70, "size": 2000000000, "free": 600000000}]}
 
 Usage is in percent, temperatures in degrees Celsius, sizes in bytes. Values that can't be read are
@@ -79,6 +80,10 @@ def cpu(before, after, cores):
     }
 
 
+def amount(used, total):
+    return {"usage": round(100 * used / total), "used": used, "total": total}
+
+
 def gpu():
     fields = "utilization.gpu,temperature.gpu,memory.used,memory.total"
     query = ["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"]
@@ -90,13 +95,14 @@ def gpu():
     return {
         "usage": int(values[1]) if values else None,
         "temperature": int(values[2]) if values else None,
-        "memory": round(100 * int(values[3]) / int(values[4])) if values else None,
+        "memory": amount(int(values[3]) * 1024**2, int(values[4]) * 1024**2) if values else None,
     }
 
 
 def memory():
     sizes = dict(re.findall(r"^(\w+):\s+(\d+)", read("/proc/meminfo"), re.MULTILINE))
-    return {"usage": round(100 * (1 - int(sizes["MemAvailable"]) / int(sizes["MemTotal"])))}
+    total = int(sizes["MemTotal"])
+    return amount((total - int(sizes["MemAvailable"])) * 1024, total * 1024)
 
 
 def mounts():

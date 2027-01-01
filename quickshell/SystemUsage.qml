@@ -20,8 +20,8 @@ Scope {
   readonly property var system: [
     { label: "CPU", usage: usage.cpu?.usage, temperature: usage.cpu?.temperature, hot: cpuHot },
     { label: "GPU", usage: usage.gpu?.usage, temperature: usage.gpu?.temperature, hot: 85 },
-    { label: "RAM", usage: usage.memory?.usage, full: 90 },
-    { label: "VRAM", usage: usage.gpu?.memory, full: 90 }
+    { label: "RAM", usage: usage.memory?.usage, used: usage.memory?.used, total: usage.memory?.total, full: 90 },
+    { label: "VRAM", usage: usage.gpu?.memory?.usage, used: usage.gpu?.memory?.used, total: usage.gpu?.memory?.total, full: 90 }
   ].filter(item => typeof item.usage === "number")
 
   // For ControlPanel.qml
