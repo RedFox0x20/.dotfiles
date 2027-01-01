@@ -25,7 +25,7 @@ disks, monitors, network and keys before using it elsewhere.
 
 - The bar shows workspaces, system usage, drives, addresses, volume, the microphone and the tray.
   It also shows the SSH and VNC servers and the key agents, and can start and stop them.
-  Click the processor's usage to see each core.
+  Move the pointer onto the services for that, or onto the processor's usage to see each core.
 - Moving the pointer onto the Tailscale address lists the computers on that network, also those that are offline,
   with buttons to connect to the services that answer: SSH, RDP, VNC, shared folders and web pages.
   Tailscale and its exit node are set there too.

@@ -11,12 +11,11 @@ Item {
   required property color mutedColor
   required property color failedColor
 
-  signal clicked(label: string)
-
   readonly property bool fits: full.implicitWidth <= availableWidth
 
   visible: items.length > 0 && availableWidth > 0
   implicitWidth: Math.min(fits ? full.implicitWidth : compact.implicitWidth, Math.max(0, availableWidth))
+  readonly property real firstWidth: Math.min((fits ? full : compact).firstWidth, width)
   implicitHeight: full.implicitHeight
   clip: true
 
@@ -48,7 +47,6 @@ Item {
     visible: root.fits
     items: root.items
     format: item => root.format(item, true)
-    onClicked: label => root.clicked(label)
   }
 
   UsageRow {
@@ -56,6 +54,5 @@ Item {
     visible: !root.fits
     items: root.items
     format: item => root.format(item, false)
-    onClicked: label => root.clicked(label)
   }
 }

@@ -10,24 +10,21 @@ Row {
   required property var items // see SystemUsage.qml
   required property var format // a function of an item that returns its text
 
-  signal clicked(label: string)
+  // For a HoverTrigger on the first text
+  readonly property real firstWidth: texts.count > 0 ? texts.itemAt(0)?.width ?? 0 : 0
 
   spacing: 14
 
   Repeater {
+    id: texts
+
     model: root.items.length // not the items, which would recreate the texts each time
 
     BarText {
-      id: itemText
-
       required property int index
 
       textFormat: Text.StyledText
       text: root.format(root.items[index])
-
-      TapHandler {
-        onTapped: root.clicked(root.items[itemText.index].label)
-      }
     }
   }
 }

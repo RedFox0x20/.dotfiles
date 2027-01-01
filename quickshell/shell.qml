@@ -216,6 +216,11 @@ ShellRoot {
     active: showServices || controlHover.screen !== null
   }
 
+  // The panel with the processor cores. It opens with the pointer on the processor's usage.
+  HoverPanel {
+    id: cpuHover
+  }
+
   SystemUsage {
     id: usage
     active: root.barVisible
@@ -356,7 +361,7 @@ ShellRoot {
         id: servicePopup
 
         visible: serviceHover.screen !== null && serviceHover.screen === bar.screen && root.barVisible
-        onVisibleChanged: if (visible) cpuPopup.open = false // they can overlap
+        onVisibleChanged: if (visible) cpuHover.screen = null // they can overlap
         color: "transparent"
         implicitWidth: Math.round(indicators.width)
         implicitHeight: servicePanel.implicitHeight
@@ -387,8 +392,7 @@ ShellRoot {
         }
       }
 
-      // Processor, graphics card and memory: click the processor to show or hide its
-      // cores
+      // Processor, graphics card and memory: the processor opens the panel with its cores
       UsageText {
         id: systemUsage
 
@@ -400,25 +404,36 @@ ShellRoot {
         foreground: root.foreground
         mutedColor: root.muted
         failedColor: root.failed
-        onClicked: label => {
-          if (label !== "CPU") return;
-          serviceHover.screen = null; // they can overlap
-          cpuPopup.open = !cpuPopup.open;
-        }
+      }
+
+      HoverTrigger {
+        visible: systemUsage.visible && usage.system[0]?.label === "CPU"
+        x: systemUsage.x - 7 // up to the text next to it
+        width: systemUsage.firstWidth + 14
+        height: parent.height
+        panel: cpuHover
+        screen: bar.screen
       }
 
       PopupWindow {
         id: cpuPopup
 
-        property bool open: false
-
-        visible: open && root.barVisible
+        visible: cpuHover.screen !== null && cpuHover.screen === bar.screen && root.barVisible
+        onVisibleChanged: if (visible) serviceHover.screen = null // they can overlap
         color: "transparent"
         implicitWidth: cpuPanel.implicitWidth
         implicitHeight: cpuPanel.implicitHeight
         anchor.window: bar
         anchor.rect.x: systemUsage.x
         anchor.rect.y: root.barHeight + 6
+
+        readonly property bool held: visible && cpuPanelHover.hovered
+        onHeldChanged: cpuHover.panelHeld = held
+        Component.onDestruction: if (held) cpuHover.panelHeld = false
+
+        HoverHandler {
+          id: cpuPanelHover
+        }
 
         CpuPanel {
           id: cpuPanel
