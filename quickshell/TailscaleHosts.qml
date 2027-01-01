@@ -29,7 +29,7 @@ Scope {
     if (!on) return "Off";
     const exit = hosts.find(host => host.isExit);
     if (exit) return `Internet through ${exit.name}${exit.online ? "" : ", which is offline"}`;
-    const online = hosts.filter(host => host.online && !host.self).length;
+    const online = hosts.filter(host => host.online).length; // with this computer, as in the list
     return `${online} ${online === 1 ? "device" : "devices"} online`;
   }
 

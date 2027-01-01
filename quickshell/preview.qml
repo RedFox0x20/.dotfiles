@@ -379,7 +379,7 @@ ShellRoot {
         readonly property bool on: selected !== "off"
         readonly property bool busy: false
         readonly property bool canSwitch: true
-        readonly property string summary: !on ? "Off" : selected === "exit" ? "Internet through laptop" : "4 devices online"
+        readonly property string summary: !on ? "Off" : selected === "exit" ? "Internet through laptop" : "5 devices online"
         readonly property var hosts: [
           { name: "desktop", address: "100.64.0.1", self: true, online: true, offersExit: true },
           { name: "a-server-with-quite-a-long-name", address: "100.64.0.2", online: true, offersExit: true },
