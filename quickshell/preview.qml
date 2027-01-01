@@ -366,6 +366,18 @@ ShellRoot {
       failedColor: "#ff6b6b"
     }
 
+    // On a fixed day. PREVIEW_SELECTED is how many months to go forward, or back if negative.
+    CalendarPanel {
+      id: calendar
+
+      visible: root.view === "calendar"
+      width: implicitWidth
+      height: implicitHeight
+      theme: controlPanel.theme
+      today: new Date(2026, 11, 31)
+      offset: Number(Quickshell.env("PREVIEW_SELECTED") ?? 0)
+    }
+
     // With made-up hosts. PREVIEW_SELECTED can be off or exit.
     TailscalePanel {
       id: tailscalePanel
@@ -403,7 +415,7 @@ ShellRoot {
       onTriggered: {
         // Not earlier, as Qt first reports a pointer in the corner
         captureSession.pointer = { x: 1100, y: 640 };
-        const item = { capture: capture, mic: mic, services: services, usage: usage, addresses: addresses, controls: controlPanel, cpu: cpu, tailscale: tailscalePanel }[root.view] ?? menu;
+        const item = { capture: capture, mic: mic, services: services, usage: usage, addresses: addresses, controls: controlPanel, cpu: cpu, calendar: calendar, tailscale: tailscalePanel }[root.view] ?? menu;
         item.grabToImage(result => {
           const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
           console.log(saved ? "Preview saved" : "Could not save the preview");

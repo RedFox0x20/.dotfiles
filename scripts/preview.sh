@@ -2,7 +2,7 @@
 # Render part of the desktop shell (quickshell/) or hyprlauncher to a PNG, without
 # showing a window or touching the running bar or launcher.
 #
-# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage | addresses | controls [SECTION] | cpu | tailscale [off | exit]]
+# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage | addresses | controls [SECTION] | cpu | calendar [MONTHS] | tailscale [off | exit]]
 # SELECTED is the highlighted button, 0 to 4. "capture" shows the screenshot interface;
 # STATE is drag, window, monitor, screen, record or recording. "mic" shows the bar's microphone
 # indicator, on and muted. "services" shows the service indicators and panel, with
@@ -11,7 +11,8 @@
 # drives: connected, not connected, and with the full addresses of wider monitors.
 # "controls" shows the control panel with made-up values; SECTION is wifi, password, bluetooth,
 # output, input or off. "cpu" shows the panel with the processor cores, with
-# made-up values. "tailscale" shows the panel with the Tailscale hosts, made-up ones too:
+# made-up values. "calendar" shows the calendar on 31 December 2026, moved by MONTHS, such as
+# 2 or -1. "tailscale" shows the panel with the Tailscale hosts, made-up ones too:
 # also while Tailscale is off, or with an exit node.
 #
 #        preview.sh OUTPUT.png launcher [QUERY [KEYS]]
@@ -26,7 +27,7 @@ case "${1:-}" in
 esac
 
 view="${2:-power-menu}"
-[[ "$view" == power-menu || "$view" == capture || "$view" == mic || "$view" == services || "$view" == usage || "$view" == addresses || "$view" == controls || "$view" == cpu || "$view" == tailscale || "$view" == launcher ]] || die "unknown view '$view' (see --help)"
+[[ "$view" == power-menu || "$view" == capture || "$view" == mic || "$view" == services || "$view" == usage || "$view" == addresses || "$view" == controls || "$view" == cpu || "$view" == calendar || "$view" == tailscale || "$view" == launcher ]] || die "unknown view '$view' (see --help)"
 
 output="$(realpath -- "$1")"
 runtime="$(mktemp -d)"

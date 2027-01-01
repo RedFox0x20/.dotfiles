@@ -221,6 +221,11 @@ ShellRoot {
     id: cpuHover
   }
 
+  // The calendar. It opens with the pointer on the clock.
+  HoverPanel {
+    id: calendarHover
+  }
+
   SystemUsage {
     id: usage
     active: root.barVisible
@@ -419,7 +424,11 @@ ShellRoot {
         id: cpuPopup
 
         visible: cpuHover.screen !== null && cpuHover.screen === bar.screen && root.barVisible
-        onVisibleChanged: if (visible) serviceHover.screen = null // they can overlap
+        onVisibleChanged: {
+          if (!visible) return;
+          serviceHover.screen = null; // they can overlap
+          calendarHover.screen = null;
+        }
         color: "transparent"
         implicitWidth: cpuPanel.implicitWidth
         implicitHeight: cpuPanel.implicitHeight
@@ -487,6 +496,46 @@ ShellRoot {
         anchors.centerIn: parent
         color: root.foreground
         text: Qt.formatDateTime(clock.date, "ddd d MMM yy HH:mm")
+      }
+
+      HoverTrigger {
+        anchors.fill: clockText
+        anchors.margins: -7 // up to the edges of the bar
+        panel: calendarHover
+        screen: bar.screen
+      }
+
+      PopupWindow {
+        id: calendarPopup
+
+        visible: calendarHover.screen !== null && calendarHover.screen === bar.screen && root.barVisible
+        onVisibleChanged: {
+          if (!visible) return;
+          cpuHover.screen = null; // they can overlap
+          calendarPanel.offset = 0; // rather than the month from the last time
+        }
+        color: "transparent"
+        implicitWidth: calendarPanel.implicitWidth
+        implicitHeight: calendarPanel.implicitHeight
+        anchor.window: bar
+        anchor.rect.x: Math.round((bar.width - implicitWidth) / 2)
+        anchor.rect.y: root.barHeight + 6
+
+        readonly property bool held: visible && calendarPanelHover.hovered
+        onHeldChanged: calendarHover.panelHeld = held
+        Component.onDestruction: if (held) calendarHover.panelHeld = false
+
+        HoverHandler {
+          id: calendarPanelHover
+        }
+
+        CalendarPanel {
+          id: calendarPanel
+
+          anchors.fill: parent
+          today: clock.date
+          theme: root
+        }
       }
 
       // Drives
