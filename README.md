@@ -66,7 +66,8 @@ disks, monitors, network and keys before using it elsewhere.
 ### Remote access
 
 - SSH from the home network and Tailscale, with keys only
-- VNC of the running desktop, from Tailscale only. The session locks when the viewer disconnects.
+- VNC of the running desktop, from Tailscale only. It shows the monitor that the cursor is on; push the
+  pointer against an edge to go to the next one. The session locks when the viewer disconnects.
 - After a restart, the desktop starts by itself, locked, so that VNC works with nobody there.
 - Tailscale, also as an exit node for other devices
 

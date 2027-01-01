@@ -65,7 +65,8 @@ Besides the usual `config`, `lib` and `pkgs`, a module can ask for:
 Home modules use the system's `pkgs` (`useGlobalPkgs`), so settings such as `allowUnfree` apply to
 both.
 
-There is one custom option, `vnc.output`: the monitor that VNC shares. It is declared in
+There is one custom option, `vnc.output`: the monitor that VNC shares until it knows which
+one the cursor is on. It is declared in
 [modules/home/vnc.nix](../modules/home/vnc.nix) and set in `hosts/nixos/default.nix`, because monitors
 belong to the computer.
 

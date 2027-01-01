@@ -21,6 +21,7 @@ Patches for the same program apply in the order below.
 | `hyprtoolkit/keys-without-text.patch` | Nothing |
 | `tigervnc/pointer-output.patch` | Nothing |
 | `tigervnc/changing-screens.patch` | `pointer-output.patch` |
+| `tigervnc/follow-pointer.patch` | `changing-screens.patch` |
 | `tigervnc/lost-connection.patch` | Nothing |
 
 Without `keys-without-text.patch` the launcher still builds, but those keys do nothing. The filters and
@@ -111,6 +112,7 @@ in
       patches = (old.patches or [ ]) ++ [
         "${patches}/tigervnc/pointer-output.patch"
         "${patches}/tigervnc/changing-screens.patch"
+        "${patches}/tigervnc/follow-pointer.patch"
         "${patches}/tigervnc/lost-connection.patch"
       ];
     }))

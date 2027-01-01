@@ -1,13 +1,17 @@
-# TigerVNC server, which shares the primary monitor while you are logged in. The
-# firewall and password check are in hosts/nixos/remote-access.nix.
+# TigerVNC server, which shares the monitor that the cursor is on while you are
+# logged in. The firewall and password check are in hosts/nixos/remote-access.nix.
 #
-# Without the primary monitor it shares another one, and without any monitor the
-# virtual screen that Hyprland adds. If that changes while you are connected, the
-# connection closes; connect again.
+# To go to another monitor, push the pointer against the edge where that monitor
+# is, as at the computer itself. The picture also follows when the cursor moves
+# there in another way, such as with a keyboard shortcut. Its size changes with
+# the monitor, so let the viewer scale it to the window.
 #
-# While you are connected, the workspaces of all monitors are on the shared one.
-# They go back when you disconnect, and the session locks: the real monitors and
-# keyboard work all the time, so it would otherwise stay open to anyone there.
+# Without any monitor it shares the virtual screen that Hyprland adds. If the
+# monitor shown goes away while you are connected, the connection closes; connect
+# again.
+#
+# The session locks when you disconnect: the real monitors and keyboard work all
+# the time, so it would otherwise stay open to anyone there.
 #
 # After a restart of the computer it works without logging in locally first: the
 # session starts by itself, locked (hosts/nixos/autologin.nix).
@@ -28,6 +32,7 @@ let
     patches = (old.patches or [ ]) ++ [
       ../../pkgs/tigervnc/pointer-output.patch
       ../../pkgs/tigervnc/changing-screens.patch
+      ../../pkgs/tigervnc/follow-pointer.patch
       ../../pkgs/tigervnc/lost-connection.patch
     ];
   });
@@ -62,61 +67,41 @@ let
     '';
   };
 
-  # vnc-workspaces gather|return
-  # Moves all workspaces to the shared screen, and back to where they were.
-  workspaces = pkgs.writeShellApplication {
-    name = "vnc-workspaces";
-    runtimeInputs = [
-      osConfig.programs.hyprland.package
-      pkgs.coreutils
-      pkgs.jq
-    ];
-    text = ''
-      state="$XDG_RUNTIME_DIR/vnc-workspaces.json"
+  # Prints the name of the monitor that the cursor is on, now and each time it
+  # changes. Hyprland focuses the monitor under the cursor, and moves the cursor
+  # along when the focus goes to another monitor.
+  follow-cursor = pkgs.writers.writePython3Bin "vnc-follow-cursor" { } ''
+    import json
+    import os
+    import socket
 
-      ctl() { timeout 2 hyprctl "$@"; }
-      move() { ctl dispatch "hl.dsp.workspace.move({ workspace = $1, monitor = \"$2\" })"; }
-      show() { ctl dispatch "hl.dsp.focus({ workspace = $1 })"; }
+    directory = os.path.join(
+        os.environ["XDG_RUNTIME_DIR"],
+        "hypr",
+        os.environ["HYPRLAND_INSTANCE_SIGNATURE"],
+    )
 
-      # Workspaces with an ID below 1 are special, such as the scratchpad, which
-      # opens on any monitor
-      current() {
-        jq -n --argjson workspaces "$(ctl -j workspaces)" --argjson monitors "$(ctl -j monitors)" '{
-          workspaces: [$workspaces[] | select(.id > 0) | { id, monitor }],
-          shown: [$monitors | sort_by(.focused)[] | .activeWorkspace.id | select(. > 0)]
-        }'
-      }
 
-      return_all() {
-        [[ -s "$state" ]] || return 0
-        # Only those that still exist, to monitors that are still there
-        jq -r --argjson now "$(current)" --argjson monitors "$(ctl -j monitors)" '
-          .workspaces[] | . as $old
-          | select(any($monitors[]; .name == $old.monitor))
-          | select(any($now.workspaces[]; .id == $old.id and .monitor != $old.monitor))
-          | "\(.id) \(.monitor)"' "$state" |
-          while read -r id monitor; do move "$id" "$monitor"; done
-        jq -r --argjson now "$(current)" '
-          .shown[] as $id | select(any($now.workspaces[]; .id == $id)) | $id' "$state" |
-          while read -r id; do show "$id"; done
-        rm -f "$state"
-      }
+    def connect(name):
+        connection = socket.socket(socket.AF_UNIX)
+        connection.connect(os.path.join(directory, name))
+        return connection
 
-      case "$1" in
-        gather)
-          return_all # left over if the server was killed
-          shared="$W0VNCSERVER_SHARED_OUTPUT"
-          [[ -n "$shared" ]] || exit 0
-          current > "$state"
-          jq -r --arg shared "$shared" \
-            '.workspaces[] | select(.monitor != $shared) | .id' "$state" |
-            while read -r id; do move "$id" "$shared"; done
-          show "$(jq -r '.shown[-1]' "$state")"
-          ;;
-        return) return_all ;;
-      esac
-    '';
-  };
+
+    # Before asking for the current monitor, to not miss a change in between
+    events = connect(".socket2.sock").makefile(errors="replace")
+
+    with connect(".socket.sock") as request:
+        request.sendall(b"j/monitors")
+        for monitor in json.load(request.makefile()):
+            if monitor["focused"]:
+                print(monitor["name"], flush=True)
+
+    for line in events:
+        event, _, data = line.rstrip("\n").partition(">>")
+        if event == "focusedmon":  # data: monitor,workspace
+            print(data.split(",")[0], flush=True)
+  '';
 
   # Runs after the last client has left, and again when the server stops, in case
   # it crashed or was restarted while someone was connected.
@@ -125,14 +110,12 @@ let
     runtimeInputs = [
       pkgs.coreutils
       pkgs.systemd
-      workspaces
     ];
     text = ''
       connected="$XDG_RUNTIME_DIR/vnc-connected"
       [[ -e "$connected" ]] || exit 0
       loginctl lock-session
       rm -f "$connected"
-      vnc-workspaces return
     '';
   };
 
@@ -169,7 +152,7 @@ in
   options.vnc.output = lib.mkOption {
     type = lib.types.str;
     example = "DP-1";
-    description = "The monitor to share, if it is connected.";
+    description = "The monitor to share until it is known where the cursor is.";
   };
 
   config.systemd.user.services.w0vncserver = {
@@ -187,7 +170,7 @@ in
       Environment = [
         "W0VNCSERVER_OUTPUT=${config.vnc.output}"
         "W0VNCSERVER_START_COMMAND=${lib.getExe wake-screens}"
-        "'W0VNCSERVER_SHARED_COMMAND=${lib.getExe workspaces} gather'"
+        "W0VNCSERVER_FOLLOW_COMMAND=${lib.getExe follow-cursor}"
         "W0VNCSERVER_STOP_COMMAND=${lib.getExe end-session}"
       ];
       ExecStartPre = "${lib.getExe prepare-key} %S/w0vncserver/rsa.pem";

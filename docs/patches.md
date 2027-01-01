@@ -109,18 +109,32 @@ server:
 - picks the monitor each time someone logs in, preferring the one in `W0VNCSERVER_OUTPUT`
 - exits if the shared monitor goes away or the connection to Hyprland is lost, so that systemd starts
   it again. The viewer has to reconnect.
-- runs commands at three points, given in environment variables:
+- runs commands at two points, given in environment variables:
 
 | Variable | Runs | Used here to |
 |---|---|---|
 | `W0VNCSERVER_START_COMMAND` | After login, before picking a monitor | Turn on sleeping monitors, and make sure there is at least a virtual one |
-| `W0VNCSERVER_SHARED_COMMAND` | After picking one. Its name is in `W0VNCSERVER_SHARED_OUTPUT`. | Move all workspaces to the shared monitor |
-| `W0VNCSERVER_STOP_COMMAND` | After the last viewer leaves | Lock the session and move the workspaces back |
+| `W0VNCSERVER_STOP_COMMAND` | After the last viewer leaves | Lock the session |
 
 The commands themselves, and the values of these variables, are in
 [modules/home/vnc.nix](../modules/home/vnc.nix).
 
-### 3. [lost-connection.patch](../pkgs/tigervnc/lost-connection.patch)
+### 3. [follow-pointer.patch](../pkgs/tigervnc/follow-pointer.patch)
+
+The original shares a single monitor, so the others can't be reached. With the patch, the server shows
+the monitor that the cursor is on. It switches when:
+
+- the viewer's pointer is pushed against an edge that has another monitor behind it. Parts of an edge
+  without a monitor behind them do nothing, as at the computer itself.
+- the cursor moves to another monitor in another way, such as with the real mouse or a keyboard
+  shortcut. Wayland doesn't tell programs where the cursor is, so the command in
+  `W0VNCSERVER_FOLLOW_COMMAND` has to print the monitor's name each time it changes. Here it listens to
+  Hyprland. The server waits until the viewer's pointer has been still for 0.2 seconds.
+
+The picture takes the size of the new monitor. A viewer that doesn't support this is disconnected.
+The edges are only found if the monitors touch and their scales are whole numbers.
+
+### 4. [lost-connection.patch](../pkgs/tigervnc/lost-connection.patch)
 
 If a viewer loses its network, nothing tells the server, which could take hours to notice. Until then
 the session could stay unlocked. This checks viewers that are silent for 15 seconds, and disconnects

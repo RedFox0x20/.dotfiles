@@ -1,0 +1,715 @@
+Share all outputs, one at a time: the one that the cursor is on.
+
+- Switch to the output behind an edge when the client's pointer reaches that edge.
+  The client sees only one output, so it can't point at the others.
+- Switch when the cursor moves to another output in any other way, such as with
+  the computer's own mouse or a keyboard shortcut. Wayland doesn't tell where the
+  cursor is, so W0VNCSERVER_FOLLOW_COMMAND has to print the name of the output
+  that it is on, one line each time it changes.
+- The size of the picture changes with the output. Clients that don't support
+  that are disconnected.
+- Don't wait for something to change on an output before sending its first frame.
+- Fix a deadlock with requests to the compositor outside of its own events, and a
+  protocol error when a capture is stopped without disconnecting.
+
+Apply after changing-screens.patch.
+
+--- a/unix/w0vncserver/wayland/GWaylandSource.cxx
++++ b/unix/w0vncserver/wayland/GWaylandSource.cxx
+@@ -88,25 +88,32 @@ void GWaylandSource::attach(GMainContext* context) {
+   g_source_attach(source, context);
+ }
+ 
+-int GWaylandSource::prepare(int* timeout)
++void GWaylandSource::cancelRead()
+ {
+-  wl_display_flush(display->getDisplay());
++  if (prepared)
++    wl_display_cancel_read(display->getDisplay());
++  prepared = false;
++}
+ 
++int GWaylandSource::prepare(int* timeout)
++{
+   *timeout = -1;
+ 
+-  if (prepared)
+-    return FALSE;
+-
+   // We only want to call wl_display_prepare_read() once
+-  prepared = true;
+-
+-  if (wl_display_prepare_read(display->getDisplay()) != 0) {
+-    if (wl_display_dispatch_pending(display->getDisplay()) < 0) {
+-      // FIXME: Stop here?
+-      vlog.error("Failed to flush wl_display: %s", strerror(errno));
++  if (!prepared) {
++    // It fails as long as there are events that haven't been handled
++    while (wl_display_prepare_read(display->getDisplay()) != 0) {
++      if (wl_display_dispatch_pending(display->getDisplay()) < 0) {
++        fatal_error("Lost the connection to the compositor");
++        return FALSE;
++      }
+     }
++    prepared = true;
+   }
+ 
++  // Includes requests made by the event handlers above
++  wl_display_flush(display->getDisplay());
++
+   return FALSE;
+ }
+ 
+@@ -121,11 +128,13 @@ int GWaylandSource::dispatch()
+ 
+   events = g_source_query_unix_fd(source, tag);
+ 
+-  assert(prepared);
++  // Another source called cancelRead() just before this one
++  if (!prepared)
++    return G_SOURCE_CONTINUE;
+ 
+   if (events & G_IO_IN)
+     wl_display_read_events(display->getDisplay());
+-  if (events & G_IO_HUP || events & G_IO_ERR)
++  else
+     wl_display_cancel_read(display->getDisplay());
+ 
+   wl_display_dispatch_pending(display->getDisplay());
+--- a/unix/w0vncserver/wayland/GWaylandSource.h
++++ b/unix/w0vncserver/wayland/GWaylandSource.h
+@@ -29,6 +29,10 @@ public:
+   ~GWaylandSource();
+ 
+   void attach(GMainContext* context);
++
++  // Must be called before a roundtrip outside of a Wayland event handler.
++  // The roundtrip would otherwise wait forever for our own pending read.
++  void cancelRead();
+ private:
+   int prepare(int* timeout);
+   int check();
+--- a/unix/w0vncserver/wayland/WaylandDesktop.cxx
++++ b/unix/w0vncserver/wayland/WaylandDesktop.cxx
+@@ -21,8 +21,11 @@
+ #endif
+ 
+ #include <assert.h>
++#include <signal.h>
+ #include <stdlib.h>
+ #include <unistd.h>
++
++#include <algorithm>
+ #include <sys/mman.h>
+ 
+ #include <glib.h>
+@@ -31,6 +34,7 @@
+ #include <wayland-client-protocol.h>
+ 
+ #include <core/LogWriter.h>
++#include <rfb/ScreenSet.h>
+ #include <rfb/VNCServerST.h>
+ 
+ #include "../w0vncserver.h"
+@@ -47,19 +51,32 @@ static core::LogWriter vlog("WaylandDesktop");
+ 
+ #define BUTTONS 9
+ 
++// How long the client must leave the pointer alone before we follow the cursor
++// to another output. Otherwise the two would fight over it: the client's next
++// movement puts the cursor back on the output that it sees. Also how long the
++// edges are off after switching, for movements sent before the client knew.
++#define FOLLOW_DELAY 200 // milliseconds
++
+ WaylandDesktop::WaylandDesktop(GMainLoop* loop_)
+   : server(nullptr), pb(nullptr), loop(loop_), waylandSource(nullptr),
+     display(nullptr), seat(nullptr), output(nullptr),
+-    virtualPointer(nullptr), virtualKeyboard(nullptr)
++    nextOutput(nullptr), nextPb(nullptr), virtualPointer(nullptr),
++    edgesArmed(false), lastSwitch(0), lastMotion(0), followPid(0),
++    followChannel(nullptr), followWatch(0), followTimer(0),
++    virtualKeyboard(nullptr)
+ {
+   assert(available());
+ }
+ 
+ WaylandDesktop::~WaylandDesktop()
+ {
++  stopFollowing();
++  delete nextPb;
++  delete nextOutput;
+   delete pb;
+   delete waylandSource;
+-  delete virtualPointer;
++  for (auto& pointer : virtualPointers)
++    delete pointer.second;
+   delete virtualKeyboard;
+   delete seat;
+   delete output;
+@@ -101,11 +118,13 @@ void WaylandDesktop::start()
+                                               this, std::placeholders::_1));
+ 
+   std::function<void()> desktopReadyCb = [this]() {
+-    virtualPointer = new wayland::VirtualPointer(display, seat, output);
++    usePointer();
+     virtualKeyboard = new wayland::VirtualKeyboard(display, seat);
+ 
+     server->setPixelBuffer(pb);
+     server->setLEDState(virtualKeyboard->getLEDState());
++
++    startFollowing();
+   };
+ 
+   pb = new WaylandPixelBuffer(display, output, server, desktopReadyCb);
+@@ -116,6 +135,8 @@ void WaylandDesktop::start()
+ 
+ void WaylandDesktop::stop()
+ {
++  stopFollowing();
++
+   server->setPixelBuffer(nullptr);
+ 
+   delete virtualKeyboard;
+@@ -124,8 +145,17 @@ void WaylandDesktop::stop()
+   delete waylandSource;
+   waylandSource = nullptr;
+ 
+-  delete virtualPointer;
++  for (auto& pointer : virtualPointers)
++    delete pointer.second;
++  virtualPointers.clear();
+   virtualPointer = nullptr;
++  oldButtonMask = 0;
++
++  delete nextPb;
++  nextPb = nullptr;
++
++  delete nextOutput;
++  nextOutput = nullptr;
+ 
+   delete pb;
+   pb = nullptr;
+@@ -142,8 +172,225 @@ void WaylandDesktop::stop()
+   runCommand("W0VNCSERVER_STOP_COMMAND");
+ }
+ 
+-void WaylandDesktop::pointerEvent(const core::Point& pos, uint16_t buttonMask)
++// The pointer for the selected output
++void WaylandDesktop::usePointer()
++{
++  wayland::VirtualPointer*& pointer =
++    virtualPointers[display->getSelectedOutput()];
++
++  if (!pointer)
++    pointer = new wayland::VirtualPointer(display, seat,
++                                          nextOutput ? nextOutput : output);
++  virtualPointer = pointer;
++}
++
++void WaylandDesktop::switchOutput(const wayland::ObjectInfo& global)
++{
++  // Before any roundtrip, which could otherwise finish the previous switch
++  delete nextPb;
++  nextPb = nullptr;
++  delete nextOutput;
++  nextOutput = nullptr;
++
++  waylandSource->cancelRead();
++
++  vlog.debug("Switching to output %u", global.name);
++  display->selectOutput(global);
++  edgesArmed = false;
++  lastSwitch = g_get_monotonic_time();
++
++  nextOutput = new wayland::Output(display);
++  usePointer();
++
++  std::function<void()> readyCb = [this]() {
++    WaylandPixelBuffer* oldPb = pb;
++    wayland::Output* oldOutput = output;
++    rfb::ScreenSet layout;
++
++    pb = nextPb;
++    nextPb = nullptr;
++    output = nextOutput;
++    nextOutput = nullptr;
++    lastSwitch = g_get_monotonic_time();
++
++    layout.add_screen(rfb::Screen(0, 0, 0, pb->width(), pb->height(), 0));
++    server->setPixelBuffer(pb, layout);
++
++    delete oldPb;
++    delete oldOutput;
++  };
++
++  nextPb = new WaylandPixelBuffer(display, nextOutput, server, readyCb);
++}
++
++void WaylandDesktop::checkEdges(const core::Point& pos)
++{
++  // A viewer that scales the picture down can't reach the last pixels
++  const int marginX = 1 + pb->width() / 640;
++  const int marginY = 1 + pb->height() / 360;
++  const bool left = pos.x == 0, right = pos.x >= pb->width() - marginX;
++  const bool top = pos.y == 0, bottom = pos.y >= pb->height() - marginY;
++
++  // After switching, the client's pointer can be at any edge of the new
++  // output. It must leave that first, or we could switch straight back.
++  if (!left && !right && !top && !bottom) {
++    if (g_get_monotonic_time() - lastSwitch > FOLLOW_DELAY * 1000)
++      edgesArmed = true;
++    return;
++  }
++
++  if (!edgesArmed || display->getOutputCount() < 2)
++    return;
++
++  waylandSource->cancelRead();
++  const std::vector<wayland::OutputInfo> infos = display->getOutputs();
++
++  for (const wayland::OutputInfo& from : infos) {
++    if (from.global.name != display->getSelectedOutput())
++      continue;
++
++    const int x = from.x + (int64_t)pos.x * from.width / pb->width();
++    const int y = from.y + (int64_t)pos.y * from.height / pb->height();
++
++    for (const wayland::OutputInfo& to : infos) {
++      const bool besideX = x >= to.x && x < to.x + to.width;
++      const bool besideY = y >= to.y && y < to.y + to.height;
++
++      if ((left && besideY && to.x + to.width == from.x) ||
++          (right && besideY && to.x == from.x + from.width) ||
++          (top && besideX && to.y + to.height == from.y) ||
++          (bottom && besideX && to.y == from.y + from.height)) {
++        switchOutput(to.global);
++        return;
++      }
++    }
++  }
++}
++
++void WaylandDesktop::startFollowing()
++{
++  const char* command = getenv("W0VNCSERVER_FOLLOW_COMMAND");
++  char** argv = nullptr;
++  GError* error = nullptr;
++  int fd;
++
++  if (!command)
++    return;
++
++  if (!g_shell_parse_argv(command, nullptr, &argv, &error) ||
++      !g_spawn_async_with_pipes(nullptr, argv, nullptr,
++                                G_SPAWN_DO_NOT_REAP_CHILD, nullptr, nullptr,
++                                &followPid, nullptr, &fd, nullptr, &error)) {
++    vlog.error("Could not run W0VNCSERVER_FOLLOW_COMMAND: %s",
++               error->message);
++    g_error_free(error);
++    g_strfreev(argv);
++    return;
++  }
++  g_strfreev(argv);
++
++  followChannel = g_io_channel_unix_new(fd);
++  g_io_channel_set_close_on_unref(followChannel, true);
++  g_io_channel_set_flags(followChannel, G_IO_FLAG_NONBLOCK, nullptr);
++  followWatch = g_io_add_watch(followChannel,
++                               (GIOCondition)(G_IO_IN | G_IO_HUP | G_IO_ERR),
++                               handleFollowOutput, this);
++}
++
++void WaylandDesktop::stopFollowing()
++{
++  if (followTimer)
++    g_source_remove(followTimer);
++  followTimer = 0;
++
++  if (followWatch)
++    g_source_remove(followWatch);
++  followWatch = 0;
++
++  if (followChannel)
++    g_io_channel_unref(followChannel);
++  followChannel = nullptr;
++
++  if (followPid) {
++    kill(followPid, SIGTERM);
++    // Reaps it when it has ended, without waiting here
++    g_child_watch_add(followPid, [](GPid pid, int, void*) {
++      g_spawn_close_pid(pid);
++    }, nullptr);
++  }
++  followPid = 0;
++
++  followName.clear();
++}
++
++// Each line is the name of the output that the cursor is on now
++gboolean WaylandDesktop::handleFollowOutput(GIOChannel* channel,
++                                            GIOCondition, void* data)
++{
++  WaylandDesktop* self = (WaylandDesktop*)data;
++  GIOStatus status;
++  char* line;
++  size_t end;
++
++  while ((status = g_io_channel_read_line(channel, &line, nullptr, &end,
++                                          nullptr)) == G_IO_STATUS_NORMAL) {
++    self->followName.assign(line, end);
++    g_free(line);
++    self->scheduleFollow(0);
++  }
++
++  if (status == G_IO_STATUS_AGAIN)
++    return G_SOURCE_CONTINUE;
++
++  vlog.error("W0VNCSERVER_FOLLOW_COMMAND has stopped");
++  self->followWatch = 0;
++  return G_SOURCE_REMOVE;
++}
++
++void WaylandDesktop::scheduleFollow(unsigned int delay)
+ {
++  if (followTimer)
++    return;
++
++  followTimer = g_timeout_add(delay, [](void* data) -> gboolean {
++    WaylandDesktop* self = (WaylandDesktop*)data;
++    self->followTimer = 0;
++    self->follow();
++    return G_SOURCE_REMOVE;
++  }, this);
++}
++
++void WaylandDesktop::follow()
++{
++  const int64_t idle = (g_get_monotonic_time() - lastMotion) / 1000;
++
++  // By then, the last name received includes the effect of our own movements
++  if (idle < FOLLOW_DELAY) {
++    scheduleFollow(FOLLOW_DELAY - idle);
++    return;
++  }
++
++  waylandSource->cancelRead();
++  for (const wayland::OutputInfo& info : display->getOutputs()) {
++    if (info.name == followName) {
++      if (info.global.name != display->getSelectedOutput())
++        switchOutput(info.global);
++      return;
++    }
++  }
++}
++
++void WaylandDesktop::pointerEvent(const core::Point& clientPos,
++                                  uint16_t buttonMask)
++{
++  // The client may not know yet that the picture has become smaller
++  const core::Point pos(
++    std::max(0, std::min(clientPos.x, pb->width() - 1)),
++    std::max(0, std::min(clientPos.y, pb->height() - 1)));
++
++  checkEdges(pos);
++  lastMotion = g_get_monotonic_time();
++
+   virtualPointer->motionAbsolute(pos.x, pos.y, pb->width(), pb->height());
+ 
+   if (buttonMask == oldButtonMask)
+--- a/unix/w0vncserver/wayland/WaylandDesktop.h
++++ b/unix/w0vncserver/wayland/WaylandDesktop.h
+@@ -22,6 +22,9 @@
+ #include <glib.h>
+ #include <stdint.h>
+ 
++#include <map>
++#include <string>
++
+ #include <rfb/SDesktop.h>
+ 
+ namespace rfb { class VNCServer; }
+@@ -30,6 +33,7 @@ namespace wayland {
+   class Output;
+   class Display;
+   class Seat;
++  struct ObjectInfo;
+   class VirtualPointer;
+   class VirtualKeyboard;
+ };
+@@ -60,18 +64,50 @@ public:
+ private:
+   void setLEDState(unsigned int state);
+ 
++  // Share another output. The current one stays visible until the other has
++  // given its first frame, but the pointer moves there immediately.
++  void switchOutput(const wayland::ObjectInfo& global);
++  void usePointer();
++  // Switch if the pointer pushes against an edge with an output behind it
++  void checkEdges(const core::Point& pos);
++
++  // W0VNCSERVER_FOLLOW_COMMAND, which prints where the cursor is
++  void startFollowing();
++  void stopFollowing();
++  void scheduleFollow(unsigned int delay);
++  void follow();
++  static gboolean handleFollowOutput(GIOChannel* channel,
++                                     GIOCondition condition, void* data);
++
+ protected:
+   rfb::VNCServer* server;
+ 
+ private:
+-  uint16_t oldButtonMask;
++  uint16_t oldButtonMask = 0;
+   WaylandPixelBuffer* pb;
+   GMainLoop* loop;
+   GWaylandSource* waylandSource;
+   wayland::Display* display;
+   wayland::Seat* seat;
+   wayland::Output* output;
++  // The output that is being switched to, until its first frame
++  wayland::Output* nextOutput;
++  WaylandPixelBuffer* nextPb;
++  // One for each output used so far, by its global name. They are kept, so
++  // that a button held while switching can still be released.
++  std::map<uint32_t, wayland::VirtualPointer*> virtualPointers;
+   wayland::VirtualPointer* virtualPointer;
++
++  bool edgesArmed;
++  int64_t lastSwitch; // monotonic, in microseconds
++  int64_t lastMotion;
++
++  GPid followPid;
++  GIOChannel* followChannel;
++  unsigned int followWatch;
++  unsigned int followTimer;
++  std::string followName;
++
+   wayland::VirtualKeyboard* virtualKeyboard;
+ };
+ #endif // __WAYLAND_DESKTOP_H__
+--- a/unix/w0vncserver/wayland/objects/Display.cxx
++++ b/unix/w0vncserver/wayland/objects/Display.cxx
+@@ -24,6 +24,7 @@
+ #include <string.h>
+ 
+ #include <stdexcept>
++#include <utility>
+ 
+ #include <wayland-client-core.h>
+ #include <wayland-client-protocol.h>
+@@ -87,52 +88,89 @@ ObjectInfo* Display::getObjectInfo(const char* interface)
+   return &objects[interface];
+ }
+ 
+-static const wl_output_listener outputNameListener = {
+-  .geometry = [](void*, wl_output*, int32_t, int32_t, int32_t, int32_t,
+-                 int32_t, const char*, const char*, int32_t) {},
+-  .mode = [](void*, wl_output*, uint32_t, int32_t, int32_t, int32_t) {},
++static const wl_output_listener outputInfoListener = {
++  .geometry = [](void* data, wl_output*, int32_t x, int32_t y, int32_t,
++                 int32_t, int32_t, const char*, const char*,
++                 int32_t transform) {
++    ((OutputInfo*)data)->x = x;
++    ((OutputInfo*)data)->y = y;
++    ((OutputInfo*)data)->transform = transform;
++  },
++  .mode = [](void* data, wl_output*, uint32_t flags, int32_t width,
++             int32_t height, int32_t) {
++    if (!(flags & WL_OUTPUT_MODE_CURRENT))
++      return;
++    ((OutputInfo*)data)->width = width;
++    ((OutputInfo*)data)->height = height;
++  },
+   .done = [](void*, wl_output*) {},
+-  .scale = [](void*, wl_output*, int32_t) {},
++  .scale = [](void* data, wl_output*, int32_t scale) {
++    ((OutputInfo*)data)->scale = scale;
++  },
+   .name = [](void* data, wl_output*, const char* name) {
+-    *(std::string*)data = name;
++    ((OutputInfo*)data)->name = name;
+   },
+   .description = [](void*, wl_output*, const char*) {}
+ };
+ 
+-bool Display::selectOutput(const char* name)
++std::vector<OutputInfo> Display::getOutputs()
+ {
+-  if (outputs.empty())
+-    return false;
+-
+-  bool found = false;
++  std::vector<OutputInfo> infos;
++  // A copy, as the roundtrip can add and remove outputs
++  const std::vector<ObjectInfo> globals = outputs;
+ 
+-  for (const ObjectInfo& info : outputs) {
+-    std::string outputName;
++  for (const ObjectInfo& global : globals) {
++    OutputInfo info = { global, "", 0, 0, 0, 0, 1, 0 };
+     wl_output* output;
+ 
+-    if (found)
+-      break;
+-
+-    // Keep the last one unless a later one has the right name
+-    objects["wl_output"] = info;
+-    sharedOutput = info.name;
+-
+-    if (info.version < WL_OUTPUT_NAME_SINCE_VERSION)
++    // Older ones have no name to choose them by
++    if (global.version < WL_OUTPUT_NAME_SINCE_VERSION)
+       continue;
+ 
+-    output = (wl_output*)wl_registry_bind(registry, info.name,
++    output = (wl_output*)wl_registry_bind(registry, global.name,
+                                           &wl_output_interface,
+                                           WL_OUTPUT_NAME_SINCE_VERSION);
+-    wl_output_add_listener(output, &outputNameListener, &outputName);
++    wl_output_add_listener(output, &outputInfoListener, &info);
+     wl_display_roundtrip(display);
+     wl_output_release(output);
+ 
+-    found = name && outputName == name;
++    // From pixels to the units of the layout. With a fractional scale the
++    // compositor rounds it up, and the edges are not where we think.
++    if (info.transform & 1) // rotated by 90 or 270 degrees
++      std::swap(info.width, info.height);
++    info.width /= info.scale;
++    info.height /= info.scale;
++
++    infos.push_back(info);
++  }
++
++  return infos;
++}
++
++bool Display::selectOutput(const char* name)
++{
++  if (outputs.empty())
++    return false;
++
++  // Without a match, the one announced last
++  ObjectInfo selected = outputs.back();
++
++  for (const OutputInfo& info : getOutputs()) {
++    if (name && info.name == name)
++      selected = info.global;
+   }
+ 
++  selectOutput(selected);
++
+   return true;
+ }
+ 
++void Display::selectOutput(const ObjectInfo& global)
++{
++  objects["wl_output"] = global;
++  sharedOutput = global.name;
++}
++
+ void Display::handleGlobalRegistry(uint32_t name,
+                                     const char* interface,
+                                     uint32_t version)
+@@ -149,6 +187,13 @@ void Display::handleGlobalRemove(uint32_t name)
+   if (sharedOutput != 0 && name == sharedOutput)
+     fatal_error("The shared screen was disconnected");
+ 
++  for (auto it = outputs.begin(); it != outputs.end(); ++it) {
++    if (it->name == name) {
++      outputs.erase(it);
++      return;
++    }
++  }
++
+   for (auto it = objects.begin(); it != objects.end(); ++it) {
+     if (it->second.name == name) {
+       objects.erase(it);
+--- a/unix/w0vncserver/wayland/objects/Display.h
++++ b/unix/w0vncserver/wayland/objects/Display.h
+@@ -35,6 +35,14 @@ namespace wayland {
+     uint32_t version;
+   };
+ 
++  struct OutputInfo {
++    ObjectInfo global;
++    std::string name;
++    int32_t x, y, width, height; // in the layout of all outputs
++    int32_t scale;
++    int32_t transform;
++  };
++
+   class Display {
+   public:
+     Display(const char* name = nullptr);
+@@ -50,6 +58,12 @@ namespace wayland {
+     // Choose the output to share: the one with this name, or else the one
+     // announced last. Returns false if there are no outputs.
+     bool selectOutput(const char* name);
++    void selectOutput(const ObjectInfo& global);
++    uint32_t getSelectedOutput() const { return sharedOutput; }
++
++    // All outputs and their places in the layout. Does a roundtrip for each.
++    std::vector<OutputInfo> getOutputs();
++    size_t getOutputCount() const { return outputs.size(); }
+ 
+   private:
+     void handleGlobalRegistry(uint32_t name, const char *interface,
+--- a/unix/w0vncserver/wayland/objects/ScreencopyManager.cxx
++++ b/unix/w0vncserver/wayland/objects/ScreencopyManager.cxx
+@@ -88,7 +88,8 @@ ScreencopyManager::ScreencopyManager(Display* display,
+  : Object(display, "zwlr_screencopy_manager_v1",
+            &zwlr_screencopy_manager_v1_interface),
+    output(output_), screencopyManager(nullptr), frame(nullptr),
+-   info(nullptr), shm(nullptr), pool(nullptr), buffer(nullptr)
++   info(nullptr), shm(nullptr), pool(nullptr), buffer(nullptr),
++   copied(false)
+ {
+   size_t size;
+ 
+@@ -106,10 +107,12 @@ ScreencopyManager::ScreencopyManager(Display* display,
+ 
+ ScreencopyManager::~ScreencopyManager()
+ {
+-  if (screencopyManager)
+-    zwlr_screencopy_manager_v1_destroy(screencopyManager);
++  // Before the manager: Hyprland destroys the frames along with it, and our
++  // request to destroy one would then be an error
+   if (frame)
+     zwlr_screencopy_frame_v1_destroy(frame);
++  if (screencopyManager)
++    zwlr_screencopy_manager_v1_destroy(screencopyManager);
+   if (buffer)
+     wl_buffer_destroy(buffer);
+ 
+@@ -155,6 +158,7 @@ void ScreencopyManager::resize()
+   if (buffer)
+     wl_buffer_destroy(buffer);
+   buffer = nullptr;
++  copied = false;
+ 
+   delete pool;
+   pool = nullptr;
+@@ -293,5 +297,10 @@ void ScreencopyManager::handleScreencopyBufferDone()
+                                 output->getWidth() * 4, info->format);
+   }
+ 
+-  zwlr_screencopy_frame_v1_copy_with_damage(frame, buffer);
++  // Waiting for damage could take forever if nothing moves on this output
++  if (copied)
++    zwlr_screencopy_frame_v1_copy_with_damage(frame, buffer);
++  else
++    zwlr_screencopy_frame_v1_copy(frame, buffer);
++  copied = true;
+ }
+--- a/unix/w0vncserver/wayland/objects/ScreencopyManager.h
++++ b/unix/w0vncserver/wayland/objects/ScreencopyManager.h
+@@ -88,6 +88,7 @@ namespace wayland {
+     Shm* shm;
+     ShmPool* pool;
+     wl_buffer* buffer;
++    bool copied; // whether the buffer has a whole frame
+     core::Region accumulatedDamage;
+     static const zwlr_screencopy_frame_v1_listener listener;
+   };

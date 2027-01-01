@@ -6,13 +6,11 @@ once, when it starts, and stops working for good when that screen goes away.
   W0VNCSERVER_OUTPUT.
 - First run W0VNCSERVER_START_COMMAND, to turn on sleeping screens. They give no
   picture, and w0vncserver takes no input until it has one.
-- Then run W0VNCSERVER_SHARED_COMMAND, with the name of the screen in
-  W0VNCSERVER_SHARED_OUTPUT, and W0VNCSERVER_STOP_COMMAND after the last client
-  has left.
+- Run W0VNCSERVER_STOP_COMMAND after the last client has left.
 - Exit when the shared screen goes away during a session, or when the compositor
   closes the connection, so that systemd restarts it.
 
-Apply after tigervnc-pointer-output.patch.
+Apply after pointer-output.patch.
 
 --- a/unix/w0vncserver/wayland/GWaylandSource.cxx
 +++ b/unix/w0vncserver/wayland/GWaylandSource.cxx
@@ -24,7 +22,7 @@ Apply after tigervnc-pointer-output.patch.
  #include "objects/Display.h"
  #include "GWaylandSource.h"
  
-@@ -130,5 +131,11 @@
+@@ -130,5 +131,11 @@ int GWaylandSource::dispatch()
    wl_display_dispatch_pending(display->getDisplay());
    prepared = false;
  
@@ -36,6 +34,88 @@ Apply after tigervnc-pointer-output.patch.
 +
    return G_SOURCE_CONTINUE;
  }
+--- a/unix/w0vncserver/wayland/WaylandDesktop.cxx
++++ b/unix/w0vncserver/wayland/WaylandDesktop.cxx
+@@ -21,6 +21,7 @@
+ #endif
+ 
+ #include <assert.h>
++#include <stdlib.h>
+ #include <unistd.h>
+ #include <sys/mman.h>
+ 
+@@ -48,15 +49,10 @@ static core::LogWriter vlog("WaylandDesktop");
+ 
+ WaylandDesktop::WaylandDesktop(GMainLoop* loop_)
+   : server(nullptr), pb(nullptr), loop(loop_), waylandSource(nullptr),
+-    display(nullptr), seat(nullptr), virtualPointer(nullptr),
+-    virtualKeyboard(nullptr)
++    display(nullptr), seat(nullptr), output(nullptr),
++    virtualPointer(nullptr), virtualKeyboard(nullptr)
+ {
+   assert(available());
+-
+-  display = new wayland::Display();
+-  output = new wayland::Output(display);
+-  seat = new wayland::Seat(display, std::bind(&WaylandDesktop::setLEDState,
+-                                              this, std::placeholders::_1));
+ }
+ 
+ WaylandDesktop::~WaylandDesktop()
+@@ -75,8 +71,35 @@ void WaylandDesktop::init(rfb::VNCServer* vs)
+   server = vs;
+ }
+ 
++// Runs the command in an environment variable, if set, and waits for it
++static void runCommand(const char* variable)
++{
++  const char* command = getenv(variable);
++  GError* error = nullptr;
++
++  if (command &&
++      !g_spawn_command_line_sync(command, nullptr, nullptr, nullptr, &error)) {
++    vlog.error("Could not run %s: %s", variable, error->message);
++    g_error_free(error);
++  }
++}
++
+ void WaylandDesktop::start()
+ {
++  // Such as to turn on sleeping screens, which would never give a first frame
++  runCommand("W0VNCSERVER_START_COMMAND");
++
++  // Connect for each session, as screens can come and go in between
++  display = new wayland::Display();
++  if (!display->selectOutput(getenv("W0VNCSERVER_OUTPUT"))) {
++    fatal_error("There is no screen to share");
++    return;
++  }
++
++  output = new wayland::Output(display);
++  seat = new wayland::Seat(display, std::bind(&WaylandDesktop::setLEDState,
++                                              this, std::placeholders::_1));
++
+   std::function<void()> desktopReadyCb = [this]() {
+     virtualPointer = new wayland::VirtualPointer(display, seat, output);
+     virtualKeyboard = new wayland::VirtualKeyboard(display, seat);
+@@ -106,6 +129,17 @@ void WaylandDesktop::stop()
+ 
+   delete pb;
+   pb = nullptr;
++
++  delete seat;
++  seat = nullptr;
++
++  delete output;
++  output = nullptr;
++
++  delete display;
++  display = nullptr;
++
++  runCommand("W0VNCSERVER_STOP_COMMAND");
+ }
+ 
+ void WaylandDesktop::pointerEvent(const core::Point& pos, uint16_t buttonMask)
 --- a/unix/w0vncserver/wayland/objects/Display.cxx
 +++ b/unix/w0vncserver/wayland/objects/Display.cxx
 @@ -21,6 +21,7 @@
@@ -46,7 +126,7 @@ Apply after tigervnc-pointer-output.patch.
  
  #include <stdexcept>
  
-@@ -48,7 +49,7 @@
+@@ -48,7 +49,7 @@ const wl_registry_listener Display::listener = {
  };
  
  Display::Display(const char* name)
@@ -55,7 +135,7 @@ Apply after tigervnc-pointer-output.patch.
  {
    display = wl_display_connect(name);
    if (!display)
-@@ -86,17 +87,70 @@
+@@ -86,17 +87,68 @@ ObjectInfo* Display::getObjectInfo(const char* interface)
    return &objects[interface];
  }
  
@@ -88,7 +168,6 @@ Apply after tigervnc-pointer-output.patch.
 +    // Keep the last one unless a later one has the right name
 +    objects["wl_output"] = info;
 +    sharedOutput = info.name;
-+    sharedOutputName.clear();
 +
 +    if (info.version < WL_OUTPUT_NAME_SINCE_VERSION)
 +      continue;
@@ -100,7 +179,6 @@ Apply after tigervnc-pointer-output.patch.
 +    wl_display_roundtrip(display);
 +    wl_output_release(output);
 +
-+    sharedOutputName = outputName;
 +    found = name && outputName == name;
 +  }
 +
@@ -136,109 +214,23 @@ Apply after tigervnc-pointer-output.patch.
  
  struct wl_display;
  struct wl_registry;
-@@ -46,6 +47,11 @@
+@@ -46,6 +47,10 @@ namespace wayland {
      wl_registry* getRegistry() const { return registry; }
      ObjectInfo* getObjectInfo(const char* interface);
  
 +    // Choose the output to share: the one with this name, or else the one
 +    // announced last. Returns false if there are no outputs.
 +    bool selectOutput(const char* name);
-+    const std::string& getOutputName() const { return sharedOutputName; }
 +
    private:
      void handleGlobalRegistry(uint32_t name, const char *interface,
                                uint32_t version);
-@@ -56,6 +62,9 @@
+@@ -56,6 +61,8 @@ namespace wayland {
      wl_registry* registry;
      static const struct wl_registry_listener listener;
      std::map<std::string, ObjectInfo> objects;
 +    std::vector<ObjectInfo> outputs;
 +    uint32_t sharedOutput;
-+    std::string sharedOutputName;
    };
  };
  
---- a/unix/w0vncserver/wayland/WaylandDesktop.cxx
-+++ b/unix/w0vncserver/wayland/WaylandDesktop.cxx
-@@ -21,6 +21,7 @@
- #endif
- 
- #include <assert.h>
-+#include <stdlib.h>
- #include <unistd.h>
- #include <sys/mman.h>
- 
-@@ -48,15 +49,10 @@
- 
- WaylandDesktop::WaylandDesktop(GMainLoop* loop_)
-   : server(nullptr), pb(nullptr), loop(loop_), waylandSource(nullptr),
--    display(nullptr), seat(nullptr), virtualPointer(nullptr),
--    virtualKeyboard(nullptr)
-+    display(nullptr), seat(nullptr), output(nullptr),
-+    virtualPointer(nullptr), virtualKeyboard(nullptr)
- {
-   assert(available());
--
--  display = new wayland::Display();
--  output = new wayland::Output(display);
--  seat = new wayland::Seat(display, std::bind(&WaylandDesktop::setLEDState,
--                                              this, std::placeholders::_1));
- }
- 
- WaylandDesktop::~WaylandDesktop()
-@@ -75,8 +71,37 @@
-   server = vs;
- }
- 
-+// Runs the command in an environment variable, if set, and waits for it
-+static void runCommand(const char* variable)
-+{
-+  const char* command = getenv(variable);
-+  GError* error = nullptr;
-+
-+  if (command &&
-+      !g_spawn_command_line_sync(command, nullptr, nullptr, nullptr, &error)) {
-+    vlog.error("Could not run %s: %s", variable, error->message);
-+    g_error_free(error);
-+  }
-+}
-+
- void WaylandDesktop::start()
- {
-+  // Such as to turn on sleeping screens, which would never give a first frame
-+  runCommand("W0VNCSERVER_START_COMMAND");
-+
-+  // Connect for each session, as screens can come and go in between
-+  display = new wayland::Display();
-+  if (!display->selectOutput(getenv("W0VNCSERVER_OUTPUT"))) {
-+    fatal_error("There is no screen to share");
-+    return;
-+  }
-+  setenv("W0VNCSERVER_SHARED_OUTPUT", display->getOutputName().c_str(), 1);
-+  runCommand("W0VNCSERVER_SHARED_COMMAND");
-+
-+  output = new wayland::Output(display);
-+  seat = new wayland::Seat(display, std::bind(&WaylandDesktop::setLEDState,
-+                                              this, std::placeholders::_1));
-+
-   std::function<void()> desktopReadyCb = [this]() {
-     virtualPointer = new wayland::VirtualPointer(display, seat, output);
-     virtualKeyboard = new wayland::VirtualKeyboard(display, seat);
-@@ -106,6 +131,17 @@
- 
-   delete pb;
-   pb = nullptr;
-+
-+  delete seat;
-+  seat = nullptr;
-+
-+  delete output;
-+  output = nullptr;
-+
-+  delete display;
-+  display = nullptr;
-+
-+  runCommand("W0VNCSERVER_STOP_COMMAND");
- }
- 
- void WaylandDesktop::pointerEvent(const core::Point& pos, uint16_t buttonMask)
