@@ -20,11 +20,13 @@
 {
   imports = [ ./dotfiles.nix ];
 
-  # No default, so that computers don't share a folder by accident: the settings
-  # contain the names of sound devices, and an equalizer suits certain speakers.
-  # For a new computer, start with a copy of the folder of another one.
+  # Each computer has its own folder: the settings contain the names of sound
+  # devices, and an equalizer suits certain speakers. Without one, Easy Effects
+  # starts without any effects and keeps its settings outside this repository.
+  # To turn other programs down there too, start with a copy of another folder.
   options.easyEffects.settings = lib.mkOption {
-    type = lib.types.str;
+    type = lib.types.nullOr lib.types.str;
+    default = null;
     example = "hosts/nixos/easyeffects";
     description = "The folder in this repository with the settings of this user on this computer.";
   };
@@ -33,7 +35,8 @@
     services.easyeffects.enable = true;
 
     # The folder and not its files, as Easy Effects replaces those when it saves
-    xdg.configFile."easyeffects/db".source =
-      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/${config.easyEffects.settings}";
+    xdg.configFile."easyeffects/db" = lib.mkIf (config.easyEffects.settings != null) {
+      source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/${config.easyEffects.settings}";
+    };
   };
 }
