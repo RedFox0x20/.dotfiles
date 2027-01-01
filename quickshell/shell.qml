@@ -194,13 +194,15 @@ ShellRoot {
     precision: SystemClock.Minutes
   }
 
-  // How many service panels are open, as each screen has its own
-  property int openServicePanels: 0
+  // The panel that starts and stops the services. It opens with the pointer on them.
+  HoverPanel {
+    id: serviceHover
+  }
 
   SystemStatus {
     id: status
     active: root.barVisible
-    showProviders: root.openServicePanels > 0
+    showProviders: serviceHover.screen !== null && root.barVisible
   }
 
   // The panel with the Tailscale computers. It opens with the pointer on the address.
@@ -329,8 +331,7 @@ ShellRoot {
         }
       }
 
-      // SSH, VNC and key agents: click to open or close the panel that starts and
-      // stops them
+      // SSH, VNC and key agents: opens the panel that starts and stops them
       ServiceIndicators {
         id: indicators
 
@@ -342,28 +343,34 @@ ShellRoot {
         mutedColor: root.muted
         accent: root.accent
         failedColor: root.failed
-        onClicked: {
-          cpuPopup.open = false; // they can overlap
-          servicePopup.open = !servicePopup.open;
-        }
+      }
+
+      HoverTrigger {
+        anchors.fill: indicators
+        anchors.margins: -10 // also around the services, up to the edges of the bar
+        panel: serviceHover
+        screen: bar.screen
       }
 
       PopupWindow {
         id: servicePopup
 
-        property bool open: false
-
-        readonly property bool shown: open && root.barVisible
-        onShownChanged: root.openServicePanels += shown ? 1 : -1
-        Component.onDestruction: if (shown) root.openServicePanels--
-
-        visible: shown
+        visible: serviceHover.screen !== null && serviceHover.screen === bar.screen && root.barVisible
+        onVisibleChanged: if (visible) cpuPopup.open = false // they can overlap
         color: "transparent"
         implicitWidth: Math.round(indicators.width)
         implicitHeight: servicePanel.implicitHeight
         anchor.window: bar
         anchor.rect.x: indicators.x
         anchor.rect.y: root.barHeight + 6
+
+        readonly property bool held: visible && servicePanelHover.hovered
+        onHeldChanged: serviceHover.panelHeld = held
+        Component.onDestruction: if (held) serviceHover.panelHeld = false
+
+        HoverHandler {
+          id: servicePanelHover
+        }
 
         ServicePanel {
           id: servicePanel
@@ -395,7 +402,7 @@ ShellRoot {
         failedColor: root.failed
         onClicked: label => {
           if (label !== "CPU") return;
-          servicePopup.open = false; // they can overlap
+          serviceHover.screen = null; // they can overlap
           cpuPopup.open = !cpuPopup.open;
         }
       }

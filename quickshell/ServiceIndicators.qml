@@ -1,5 +1,5 @@
 // The services in the bar, each with a dot: filled when running, an outline when
-// stopped, red when failed. Click on or near them to open the panel (ServicePanel.qml).
+// stopped, red when failed. shell.qml opens the panel (ServicePanel.qml) from here.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -13,15 +13,7 @@ Row {
   required property color accent
   required property color failedColor
 
-  signal clicked
-
   spacing: 14
-
-  // Also between the services and around them, up to the edges of the bar
-  TapHandler {
-    margin: 10
-    onTapped: root.clicked()
-  }
 
   Repeater {
     model: root.services
