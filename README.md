@@ -26,6 +26,8 @@ disks, monitors, network and keys before using it elsewhere.
 - The bar shows workspaces, system usage, drives, addresses, volume, the microphone and the tray.
   It also shows the SSH and VNC servers and the key agents, and can start and stop them.
   Click the processor's usage to see each core.
+- Clicking the Tailscale address lists the computers on that network, also those that are offline,
+  with buttons to connect to the services that answer: SSH, RDP, VNC, shared folders and web pages.
 - Moving the pointer into the top right corner opens a control panel: WiFi, Bluetooth, Tailscale,
   sound, the brightness of each monitor, and free disk space.
 - Screenshots are saved in `~/Pictures/Screenshots` and copied. Recordings are saved in

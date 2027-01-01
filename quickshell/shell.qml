@@ -210,6 +210,14 @@ ShellRoot {
     showProviders: root.openServicePanels > 0
   }
 
+  // How many Tailscale panels are open, as for the services
+  property int openTailscalePanels: 0
+
+  TailscaleHosts {
+    id: tailscaleHosts
+    active: root.openTailscalePanels > 0
+  }
+
   SystemUsage {
     id: usage
     active: root.barVisible
@@ -423,6 +431,42 @@ ShellRoot {
         }
       }
 
+      PopupWindow {
+        id: tailscalePopup
+
+        property bool open: false
+
+        readonly property bool shown: open && root.barVisible
+        onShownChanged: root.openTailscalePanels += shown ? 1 : -1
+        Component.onDestruction: if (shown) root.openTailscalePanels--
+
+        visible: shown
+        color: "transparent"
+        implicitWidth: tailscalePanel.implicitWidth
+        implicitHeight: tailscalePanel.implicitHeight
+        anchor.window: bar
+        // Below the address, but not past the edge of the screen
+        anchor.rect.x: Math.min(barControls.x + tailscaleText.x, bar.width - implicitWidth - 6)
+        anchor.rect.y: root.barHeight + 6
+
+        TailscalePanel {
+          id: tailscalePanel
+
+          anchors.fill: parent
+          tailscaleState: tailscaleHosts.state
+          hosts: tailscaleHosts.hosts
+          maximumHeight: (bar.screen?.height ?? 1080) - root.barHeight - 12
+          background: root.background
+          foreground: root.foreground
+          mutedColor: root.muted
+          accent: root.accent
+          onConnect: service => {
+            tailscaleHosts.connect(service);
+            tailscalePopup.open = false;
+          }
+        }
+      }
+
       // Clock
       BarText {
         id: clockText
@@ -498,7 +542,7 @@ ShellRoot {
           onClicked: capture.stopRecording()
         }
 
-        // Addresses on the local network and Tailscale: click to copy
+        // Address on the local network: click to copy
         AddressText {
           anchors.verticalCenter: parent.verticalCenter
           label: "LAN"
@@ -509,8 +553,13 @@ ShellRoot {
           accent: root.accent
         }
 
+        // Address on Tailscale: click to open or close the panel with its computers
         AddressText {
+          id: tailscaleText
+
           anchors.verticalCenter: parent.verticalCenter
+          hasPanel: true
+          onClicked: tailscalePopup.open = !tailscalePopup.open
           label: bar.compact ? "TS" : "Tailscale"
           address: status.tailscaleAddress
           compact: bar.compact

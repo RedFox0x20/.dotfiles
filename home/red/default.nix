@@ -21,6 +21,7 @@
     ../../modules/home/kitty.nix
     ../../modules/home/mako.nix
     ../../modules/home/quickshell.nix
+    ../../modules/home/remote-clients.nix
     ../../modules/home/rust.nix
     ../../modules/home/steam.nix
     ../../modules/home/theme.nix
@@ -68,6 +69,4 @@
 
   # Asks for the codes when pairing. The bar hides its tray icon.
   services.blueman-applet.enable = true;
-  # Tray icon, shown by the Quickshell bar
-  services.tailscale-systray.enable = true;
 }

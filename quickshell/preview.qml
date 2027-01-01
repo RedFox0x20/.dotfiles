@@ -371,13 +371,39 @@ ShellRoot {
       failedColor: "#ff6b6b"
     }
 
+    // With made-up hosts. PREVIEW_SELECTED can be off.
+    TailscalePanel {
+      id: tailscalePanel
+
+      visible: root.view === "tailscale"
+      width: implicitWidth
+      height: implicitHeight
+      tailscaleState: Quickshell.env("PREVIEW_SELECTED") === "off" ? "Stopped" : "Running"
+      hosts: [
+        { name: "desktop", address: "100.64.0.1", self: true, online: true, lastSeen: "", services: [] },
+        {
+          name: "a-server-with-quite-a-long-name", address: "100.64.0.2", online: true, lastSeen: "",
+          services: ["SSH", "RDP", "VNC", "Files", "Web"].map(label => ({ id: label.toLowerCase(), label: label, target: "" }))
+        },
+        { name: "laptop", address: "100.64.0.3", online: true, lastSeen: "", services: [{ id: "ssh", label: "SSH", target: "" }] },
+        { name: "new", address: "100.64.0.4", online: true, lastSeen: "", services: null },
+        { name: "phone", address: "100.64.0.5", online: true, lastSeen: "", services: [] },
+        { name: "old-laptop", address: "100.64.0.6", online: false, lastSeen: "2026-12-30T22:58:00Z", services: [] },
+        { name: "tablet", address: "100.64.0.7", online: false, lastSeen: "", services: [] }
+      ]
+      background: "#1e212a"
+      foreground: "#e6e8ee"
+      mutedColor: "#8b91a3"
+      accent: "#ff8cc6"
+    }
+
     Timer {
       interval: 300
       running: true
       onTriggered: {
         // Not earlier, as Qt first reports a pointer in the corner
         captureSession.pointer = { x: 1100, y: 640 };
-        const item = { capture: capture, mic: mic, services: services, usage: usage, addresses: addresses, controls: controlPanel, cpu: cpu }[root.view] ?? menu;
+        const item = { capture: capture, mic: mic, services: services, usage: usage, addresses: addresses, controls: controlPanel, cpu: cpu, tailscale: tailscalePanel }[root.view] ?? menu;
         item.grabToImage(result => {
           const saved = result.saveToFile(Quickshell.env("PREVIEW_OUTPUT"));
           console.log(saved ? "Preview saved" : "Could not save the preview");
