@@ -24,38 +24,6 @@ Rectangle {
     return `${host.address} · ${isNaN(seen) ? "Offline" : `Offline since ${Qt.formatDateTime(seen, "d MMM yy HH:mm")}`}`;
   }
 
-  component PanelButton: Rectangle {
-    id: button
-
-    required property var theme
-    required property string label
-    property bool highlighted: false
-
-    signal clicked
-
-    width: labelText.width + 20
-    height: 28
-    radius: 6
-    color: highlighted ? Qt.lighter(theme.accent, hover.hovered ? 1.1 : 1) : Qt.lighter(theme.background, hover.hovered ? 2.2 : 1.8)
-
-    BarText {
-      id: labelText
-      anchors.centerIn: parent
-      text: button.label
-      color: button.highlighted ? button.theme.background : button.theme.foreground
-      font.pixelSize: 14
-    }
-
-    HoverHandler {
-      id: hover
-    }
-
-    MouseArea {
-      anchors.fill: parent
-      onClicked: button.clicked()
-    }
-  }
-
   implicitWidth: 600
   implicitHeight: Math.min(rows.height + 24, maximumHeight)
   radius: 10
