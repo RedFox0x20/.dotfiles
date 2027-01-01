@@ -28,6 +28,7 @@ disks, monitors, network and keys before using it elsewhere.
   Click the processor's usage to see each core.
 - Clicking the Tailscale address lists the computers on that network, also those that are offline,
   with buttons to connect to the services that answer: SSH, RDP, VNC, shared folders and web pages.
+  Tailscale and its exit node are set there too.
 - Moving the pointer into the top right corner opens a control panel: WiFi, Bluetooth, Tailscale,
   sound, the brightness of each monitor, and free disk space.
 - Screenshots are saved in `~/Pictures/Screenshots` and copied. Recordings are saved in

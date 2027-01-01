@@ -2,7 +2,7 @@
 # Render part of the desktop shell (quickshell/) or hyprlauncher to a PNG, without
 # showing a window or touching the running bar or launcher.
 #
-# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage | addresses | controls [SECTION] | cpu | tailscale [off]]
+# Usage: preview.sh OUTPUT.png [power-menu [SELECTED] | capture [STATE] | mic | services | usage | addresses | controls [SECTION] | cpu | tailscale [off | exit]]
 # SELECTED is the highlighted button, 0 to 4. "capture" shows the screenshot interface;
 # STATE is drag, window, monitor, screen, record or recording. "mic" shows the bar's microphone
 # indicator, on and muted. "services" shows the service indicators and panel, with
@@ -10,9 +10,9 @@
 # "addresses" shows the right half of the bar on a 1920 pixel wide monitor, with made-up
 # drives: connected, not connected, and with the full addresses of wider monitors.
 # "controls" shows the control panel with made-up values; SECTION is wifi, password, bluetooth,
-# tailscale, output, input or off. "cpu" shows the panel with the processor cores, with
-# made-up values. "tailscale" shows the panel with the Tailscale hosts, made-up ones too, or
-# while Tailscale is off.
+# output, input or off. "cpu" shows the panel with the processor cores, with
+# made-up values. "tailscale" shows the panel with the Tailscale hosts, made-up ones too:
+# also while Tailscale is off, or with an exit node.
 #
 #        preview.sh OUTPUT.png launcher [QUERY [KEYS]]
 # Uses the configuration in this repository and a copy of your launch history.

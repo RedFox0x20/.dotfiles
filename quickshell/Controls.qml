@@ -13,7 +13,7 @@ Scope {
   // On while the panel is shown. Nothing is checked otherwise.
   property bool active: false
 
-  // The part that is unfolded: wifi, bluetooth, tailscale, output, input, or empty
+  // The part that is unfolded: wifi, bluetooth, output, input, or empty
   property string section: ""
 
   property var drives: [] // see SystemUsage.qml
@@ -153,66 +153,6 @@ Scope {
       device.trusted = true; // so that it can connect by itself later
       device.pair();
     }
-  }
-
-  // Tailscale
-
-  property var tailscale: ({ available: false, running: false, needsLogin: false, busy: false })
-  property var tailscaleDevices: []
-
-  function readTailscale(text: string): void {
-    let status = null;
-    try {
-      status = JSON.parse(text);
-    } catch (error) {} // no output when the service is stopped
-    tailscale = {
-      available: status !== null,
-      running: status?.BackendState === "Running",
-      needsLogin: status?.BackendState === "NeedsLogin",
-      busy: tailscaleAction.running
-    };
-    // The host name of phones is often "localhost", so use the name on the network
-    tailscaleDevices = Object.values(status?.Peer ?? {}).map(peer => ({
-      name: peer.DNSName?.split(".")[0] || peer.HostName,
-      address: peer.TailscaleIPs?.[0] ?? "",
-      online: peer.Online === true,
-      offersExit: peer.ExitNodeOption === true,
-      isExit: peer.ExitNode === true
-    })).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
-  }
-
-  // Works without a password, as this user is the operator (modules/nixos/tailscale.nix)
-  function tailscaleCommand(command: list<string>): void {
-    if (tailscaleAction.running) return;
-    tailscale = Object.assign({}, tailscale, { busy: true });
-    tailscaleAction.exec(["timeout", "15", "tailscale", ...command]);
-  }
-  // "up" without options, even --timeout: with any, it refuses to run unless every setting
-  // that isn't the default is repeated
-  function setTailscale(on: bool): void { tailscaleCommand([on ? "up" : "down"]); }
-  function setExitNode(address: string): void { tailscaleCommand(["set", `--exit-node=${address}`]); }
-
-  function copy(text: string): void { Quickshell.execDetached(["wl-copy", "--", text]); }
-
-  Process {
-    id: tailscaleAction
-    onExited: tailscaleStatus.running = true
-  }
-
-  Process {
-    id: tailscaleStatus
-    command: ["tailscale", "status", "--json"]
-    stdout: StdioCollector {
-      onStreamFinished: root.readTailscale(text)
-    }
-  }
-
-  Timer {
-    interval: 3000
-    running: root.active
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: tailscaleStatus.running = true
   }
 
   // Sound

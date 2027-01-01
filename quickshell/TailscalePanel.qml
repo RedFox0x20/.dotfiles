@@ -1,5 +1,6 @@
-// The computers on the Tailscale network, with buttons to connect to the services that
-// answer on them. shell.qml puts it in a popup; preview.qml renders it to an image.
+// Turns Tailscale on and off, and lists its computers, with buttons to send the internet
+// traffic through them and to connect to the services that answer. shell.qml puts it in a
+// popup; preview.qml renders it to an image.
 pragma ComponentBehavior: Bound
 
 import Quickshell
@@ -8,20 +9,12 @@ import QtQuick
 Rectangle {
   id: root
 
-  required property var tailscaleState // of Tailscale; see TailscaleHosts.qml
-  required property var hosts
-  property real maximumHeight: 800
-  required property color background
-  required property color foreground
-  required property color mutedColor
-  required property color accent
+  required property var tailscale // TailscaleHosts.qml, or made-up values with the same names
+  required property var theme // the colors and icon font of shell.qml
+  property real maximumHeight: Infinity
 
-  signal connect(service: var)
-
-  readonly property string message: tailscaleState === null ? "Checking…"
-    : tailscaleState === "Running" ? ""
-    : tailscaleState === "NeedsLogin" ? "Sign in with: tailscale up"
-    : tailscaleState === "" ? "Tailscale is not running" : "Tailscale is off"
+  // An application was opened, so the panel can go
+  signal opened
 
   // The address, and when an offline computer was last there
   function detail(host: var): string {
@@ -31,16 +24,48 @@ Rectangle {
     return `${host.address} · ${isNaN(seen) ? "Offline" : `Offline since ${Qt.formatDateTime(seen, "d MMM yy HH:mm")}`}`;
   }
 
-  implicitWidth: 520
-  implicitHeight: Math.min(rows.height + 16, maximumHeight)
+  component PanelButton: Rectangle {
+    id: button
+
+    required property var theme
+    required property string label
+    property bool highlighted: false
+
+    signal clicked
+
+    width: labelText.width + 20
+    height: 28
+    radius: 6
+    color: highlighted ? Qt.lighter(theme.accent, hover.hovered ? 1.1 : 1) : Qt.lighter(theme.background, hover.hovered ? 2.2 : 1.8)
+
+    BarText {
+      id: labelText
+      anchors.centerIn: parent
+      text: button.label
+      color: button.highlighted ? button.theme.background : button.theme.foreground
+      font.pixelSize: 14
+    }
+
+    HoverHandler {
+      id: hover
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      onClicked: button.clicked()
+    }
+  }
+
+  implicitWidth: 600
+  implicitHeight: Math.min(rows.height + 24, maximumHeight)
   radius: 10
-  color: background
+  color: theme.background
   border.width: 1
-  border.color: Qt.lighter(background, 1.8)
+  border.color: Qt.lighter(theme.background, 1.8)
 
   Flickable {
     anchors.fill: parent
-    anchors.margins: 8
+    anchors.margins: 12
     contentHeight: rows.height
     interactive: contentHeight > height
     boundsBehavior: Flickable.StopAtBounds
@@ -52,33 +77,35 @@ Rectangle {
       width: parent.width
       spacing: 4
 
-      Item {
-        visible: root.message !== ""
+      ControlTile {
         width: rows.width
-        height: 44
-
-        BarText {
-          x: 8
-          anchors.verticalCenter: parent.verticalCenter
-          text: root.message
-          color: root.mutedColor
-        }
+        theme: root.theme
+        icon: "\u{f0582}"
+        title: "Tailscale"
+        status: root.tailscale.summary
+        on: root.tailscale.on
+        canSwitch: root.tailscale.canSwitch
+        canClick: false
+        onSwitched: on => root.tailscale.setOn(on)
       }
 
       Repeater {
-        model: root.message ? 0 : root.hosts.length // not the hosts, which would recreate the rows each time
+        // Not the hosts, which would recreate the rows each time
+        model: root.tailscale.on ? root.tailscale.hosts.length : 0
 
         // Click to copy the address
         Rectangle {
           id: row
 
           required property int index
-          readonly property var host: root.hosts[index] ?? ({ name: "", address: "", lastSeen: "", services: [] })
+          readonly property var host: root.tailscale.hosts[index] ?? ({ name: "", address: "", lastSeen: "" })
+          readonly property bool connectable: host.online === true && !host.self
+          readonly property var services: root.tailscale.services[host.address]
 
           width: rows.width
           height: 48
           radius: 6
-          color: rowHover.hovered ? Qt.lighter(root.background, 1.3) : "transparent"
+          color: rowHover.hovered ? Qt.lighter(root.theme.background, 1.3) : "transparent"
 
           HoverHandler {
             id: rowHover
@@ -103,9 +130,9 @@ Rectangle {
             width: 8
             height: 8
             radius: 4
-            color: row.host.online ? root.accent : "transparent"
+            color: row.host.online ? root.theme.accent : "transparent"
             border.width: row.host.online ? 0 : 1
-            border.color: root.mutedColor
+            border.color: root.theme.muted
           }
 
           Column {
@@ -120,7 +147,7 @@ Rectangle {
               elide: Text.ElideRight
               text: row.host.name
               textFormat: Text.PlainText
-              color: row.host.online ? root.foreground : root.mutedColor
+              color: row.host.online ? root.theme.foreground : root.theme.muted
             }
 
             BarText {
@@ -128,7 +155,7 @@ Rectangle {
               elide: Text.ElideRight
               text: copied.running ? "Copied" : root.detail(row.host)
               textFormat: Text.PlainText
-              color: copied.running ? root.accent : root.mutedColor
+              color: copied.running ? root.theme.accent : root.theme.muted
               font.pixelSize: 13
             }
           }
@@ -142,42 +169,37 @@ Rectangle {
             spacing: 6
 
             BarText {
-              visible: row.host.online && !row.host.self && row.host.services === null
+              visible: row.connectable && row.services === undefined
+              anchors.verticalCenter: parent.verticalCenter
               text: "Checking…"
-              color: root.mutedColor
+              color: root.theme.muted
               font.pixelSize: 13
             }
 
             Repeater {
-              model: row.host.online ? row.host.services ?? [] : []
+              model: row.connectable ? row.services ?? [] : []
 
-              Rectangle {
-                id: button
-
+              PanelButton {
                 required property var modelData
 
-                width: label.width + 20
-                height: 28
-                radius: 6
-                color: Qt.lighter(root.background, hover.hovered ? 2.2 : 1.8)
-
-                BarText {
-                  id: label
-                  anchors.centerIn: parent
-                  text: button.modelData.label
-                  color: root.foreground
-                  font.pixelSize: 14
-                }
-
-                HoverHandler {
-                  id: hover
-                }
-
-                MouseArea {
-                  anchors.fill: parent
-                  onClicked: root.connect(button.modelData)
+                theme: root.theme
+                label: modelData.label
+                onClicked: {
+                  root.tailscale.connect(modelData);
+                  root.opened();
                 }
               }
+            }
+
+            // Also stops one that went offline, as nothing gets through until then
+            PanelButton {
+              visible: row.host.isExit === true || (row.connectable && row.host.offersExit === true)
+              enabled: !root.tailscale.busy
+              opacity: enabled ? 1 : 0.4
+              theme: root.theme
+              label: row.host.isExit ? "Stop exit" : "Use as exit"
+              highlighted: row.host.isExit === true
+              onClicked: root.tailscale.setExitNode(row.host.isExit ? "" : row.host.address)
             }
           }
         }

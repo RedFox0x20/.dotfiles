@@ -1,4 +1,5 @@
 // A part of the control panel with a switch, such as WiFi. Click it to unfold its list.
+// Also the top of TailscalePanel.qml, where only the switch can be clicked.
 import QtQuick
 
 ControlCard {
@@ -8,13 +9,14 @@ ControlCard {
   required property string status
   required property bool on
   property bool canSwitch: true
+  property bool canClick: true
   property bool unfolded: false
 
   signal clicked
   signal switched(on: bool)
 
   iconColor: on ? theme.accent : theme.muted
-  highlighted: hover.hovered || unfolded
+  highlighted: (canClick && hover.hovered) || unfolded
 
   HoverHandler {
     id: hover
@@ -24,6 +26,7 @@ ControlCard {
   MouseArea {
     anchors.fill: parent
     anchors.rightMargin: 66
+    enabled: root.canClick
     onClicked: root.clicked()
   }
 

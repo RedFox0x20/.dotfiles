@@ -1,11 +1,13 @@
-"""Print the computers on the Tailscale network, as two lines of JSON:
+"""Print the computers on the Tailscale network, or the services that answer on them, as JSON.
 
-  {"state": "Running", "hosts": [{"name": "laptop", "address": "100.64.0.2", "system": "linux",
-    "self": false, "online": true, "lastSeen": "2026-12-30T22:58:00Z", "services": null}]}
+"tailscale-hosts.py status" comes at once. The state is empty if Tailscale's service is stopped:
+  {"state": "Running", "hosts": [{"name": "laptop", "address": "100.64.0.2", "self": false,
+    "online": true, "lastSeen": "", "offersExit": true, "isExit": false}]}
 
-The state is that of Tailscale, or empty if its service is stopped. The services are null
-in the first line, which comes at once. The second has those that answer, such as
-{"id": "ssh", "label": "SSH", "target": "laptop"}, where the target is for the client.
+"tailscale-hosts.py services" connects to the computers that are online, by address. The
+target is for the program that opens it:
+  {"100.64.0.2": [{"id": "ssh", "label": "SSH", "target": "laptop"}]}
+
 Used by TailscaleHosts.qml.
 """
 
@@ -15,6 +17,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 TIMEOUT = 1.5  # seconds; enough for a connection through a relay
@@ -71,8 +74,10 @@ def answers(address, port):
         return False
 
 
-def find_services(host, domain, aliases, pool):
+def find_services(node, aliases, pool):
     """The services that answer on a host. Connects by name, for the keys and certificates."""
+    host = read_host(node)
+    domain = node.get("DNSName", "").rstrip(".") or host["address"]
     address = host["address"]
     names = {domain.lower(), host["name"].lower(), address}
     # A host that is set up for SSH can have another user, key or port
@@ -103,51 +108,60 @@ def find_services(host, domain, aliases, pool):
     ]
 
 
-def read_host(node, is_self):
-    domain = node.get("DNSName", "").rstrip(".")
-    address = (node.get("TailscaleIPs") or [""])[0]
-    return domain or address, {
+def read_host(node, is_self=False):
+    # Tailscale gives the year 1 when it doesn't know
+    last_seen = node.get("LastSeen", "")
+    return {
         # The host name of phones is often "localhost", so use the name on the network
-        "name": domain.split(".")[0] or node.get("HostName", ""),
-        "address": address,
-        "system": node.get("OS", ""),
+        "name": node.get("DNSName", "").split(".")[0] or node.get("HostName", ""),
+        "address": (node.get("TailscaleIPs") or [""])[0],
         "self": is_self,
         "online": node.get("Online") is True,
-        # Tailscale gives the year 1 when it doesn't know
-        "lastSeen": "" if node.get("LastSeen", "").startswith("0001") else node.get("LastSeen", ""),
-        "services": None,
+        "lastSeen": "" if last_seen.startswith("0001") else last_seen,
+        "offersExit": node.get("ExitNodeOption") is True,
+        "isExit": node.get("ExitNode") is True,
     }
 
 
-def main():
+def read_status():
     try:
         status = json.loads(output("tailscale", "status", "--json"))
     except ValueError:
-        status = {}
+        return "", None, []
     state = status.get("BackendState", "")
-    nodes = []
-    if state == "Running":
-        nodes = [read_host(status["Self"], True)]
-        nodes += [read_host(node, False) for node in (status.get("Peer") or {}).values()]
-    nodes.sort(key=lambda node: (not node[1]["self"], not node[1]["online"], node[1]["name"].lower()))
-    hosts = [host for _, host in nodes]
-    print(json.dumps({"state": state, "hosts": hosts}), flush=True)
+    if state != "Running":
+        return state, None, []
+    return state, status["Self"], list((status.get("Peer") or {}).values())
 
+
+def print_status():
+    state, this, peers = read_status()
+    hosts = [read_host(peer) for peer in peers]
+    hosts.sort(key=lambda host: (not host["online"], host["name"].lower()))
+    if this:
+        hosts.insert(0, read_host(this, is_self=True))
+    print(json.dumps({"state": state, "hosts": hosts}))
+
+
+def print_services():
+    _, _, peers = read_status()
+    online = [peer for peer in peers if peer.get("Online") and peer.get("TailscaleIPs")]
     # Separate pools, as the hosts wait for the checks of their ports
     with ThreadPoolExecutor(16) as host_pool, ThreadPoolExecutor(64) as port_pool:
         names = ssh_aliases()
         aliases = dict(zip(names, host_pool.map(ssh_settings, names)))
-        checks = [
-            (host, host_pool.submit(find_services, host, domain, aliases, port_pool))
-            for domain, host in nodes
-            if host["online"] and not host["self"] and host["address"] and host["system"] not in PHONES
-        ]
-        for host in hosts:
-            host["services"] = []
-        for host, check in checks:
-            host["services"] = check.result()
-    print(json.dumps({"state": state, "hosts": hosts}), flush=True)
+        checks = {
+            peer["TailscaleIPs"][0]: host_pool.submit(find_services, peer, aliases, port_pool)
+            for peer in online
+            if peer.get("OS") not in PHONES
+        }
+        services = {peer["TailscaleIPs"][0]: [] for peer in online}
+        services |= {address: check.result() for address, check in checks.items()}
+    print(json.dumps(services))
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["services"]:
+        print_services()
+    else:
+        print_status()

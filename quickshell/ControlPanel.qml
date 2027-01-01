@@ -8,12 +8,15 @@ Rectangle {
   id: root
 
   required property var controls // Controls.qml, or made-up values with the same names
+  required property var tailscale // the same for TailscaleHosts.qml
   required property var theme // the colors and icon font of shell.qml
   property real maximumHeight: Infinity
 
   // While these are on, the panel shouldn't close
   readonly property bool typing: controls.askPassword !== ""
   property bool dragging: false
+
+  signal tailscaleClicked // opens TailscalePanel.qml
 
   function size(bytes: real): string {
     return bytes >= 1e12 ? `${(bytes / 1e12).toFixed(1)} TB` : `${Math.round(bytes / 1e9)} GB`;
@@ -195,56 +198,11 @@ Rectangle {
         theme: root.theme
         icon: "\u{f0582}"
         title: "Tailscale"
-        status: {
-          const tailscale = root.controls.tailscale;
-          if (!tailscale.available) return "Not running";
-          if (tailscale.busy) return "Waiting…";
-          if (tailscale.needsLogin) return "Sign in with: tailscale up";
-          if (!on) return "Off";
-          const exit = root.controls.tailscaleDevices.find(device => device.isExit);
-          const online = root.controls.tailscaleDevices.filter(device => device.online).length;
-          return exit ? `Internet through ${exit.name}` : `${online} ${online === 1 ? "device" : "devices"} online`;
-        }
-        on: root.controls.tailscale.running
-        canSwitch: root.controls.tailscale.available && !root.controls.tailscale.busy && !root.controls.tailscale.needsLogin
-        unfolded: root.controls.section === "tailscale"
-        onClicked: root.controls.toggleSection("tailscale")
-        onSwitched: on => root.controls.setTailscale(on)
-      }
-
-      Column {
-        width: rows.width
-        visible: root.controls.section === "tailscale" && root.controls.tailscale.running
-
-        Repeater {
-          model: root.controls.tailscaleDevices.length
-
-          // Click to copy the address
-          ControlItem {
-            id: peer
-
-            required property int index
-            readonly property var device: root.controls.tailscaleDevices[index]
-
-            width: rows.width
-            theme: root.theme
-            name: device?.name ?? ""
-            highlighted: copied.running
-            dimmed: !device?.online
-            detail: copied.running ? "Copied" : device?.address ?? ""
-            button: device?.isExit ? "Stop exit" : device?.offersExit && device.online ? "Use as exit" : ""
-            onClicked: {
-              root.controls.copy(device.address);
-              copied.restart();
-            }
-            onButtonClicked: root.controls.setExitNode(device.isExit ? "" : device.address)
-
-            Timer {
-              id: copied
-              interval: 1000
-            }
-          }
-        }
+        status: root.tailscale.summary
+        on: root.tailscale.on
+        canSwitch: root.tailscale.canSwitch
+        onClicked: root.tailscaleClicked()
+        onSwitched: on => root.tailscale.setOn(on)
       }
 
       // Sound

@@ -181,6 +181,12 @@ ShellRoot {
         height: implicitHeight
         maximumHeight: (controlWindow.screen?.height ?? 1080) - root.barHeight - 12
         controls: controlData
+        tailscale: tailscaleData
+        onTailscaleClicked: {
+          root.barVisible = true; // the panel hangs from the bar
+          root.tailscaleScreen = root.controlScreen;
+          root.controlScreen = null;
+        }
         theme: root
       }
     }
@@ -210,12 +216,13 @@ ShellRoot {
     showProviders: root.openServicePanels > 0
   }
 
-  // How many Tailscale panels are open, as for the services
-  property int openTailscalePanels: 0
+  // Where the panel with the Tailscale computers is open, or null
+  property ShellScreen tailscaleScreen: null
 
   TailscaleHosts {
-    id: tailscaleHosts
-    active: root.openTailscalePanels > 0
+    id: tailscaleData
+    showServices: root.tailscaleScreen !== null && root.barVisible
+    active: showServices || root.controlScreen !== null
   }
 
   SystemUsage {
@@ -434,13 +441,7 @@ ShellRoot {
       PopupWindow {
         id: tailscalePopup
 
-        property bool open: false
-
-        readonly property bool shown: open && root.barVisible
-        onShownChanged: root.openTailscalePanels += shown ? 1 : -1
-        Component.onDestruction: if (shown) root.openTailscalePanels--
-
-        visible: shown
+        visible: root.tailscaleScreen !== null && root.tailscaleScreen === bar.screen && root.barVisible
         color: "transparent"
         implicitWidth: tailscalePanel.implicitWidth
         implicitHeight: tailscalePanel.implicitHeight
@@ -453,17 +454,10 @@ ShellRoot {
           id: tailscalePanel
 
           anchors.fill: parent
-          tailscaleState: tailscaleHosts.state
-          hosts: tailscaleHosts.hosts
+          tailscale: tailscaleData
+          theme: root
           maximumHeight: (bar.screen?.height ?? 1080) - root.barHeight - 12
-          background: root.background
-          foreground: root.foreground
-          mutedColor: root.muted
-          accent: root.accent
-          onConnect: service => {
-            tailscaleHosts.connect(service);
-            tailscalePopup.open = false;
-          }
+          onOpened: root.tailscaleScreen = null
         }
       }
 
@@ -559,7 +553,7 @@ ShellRoot {
 
           anchors.verticalCenter: parent.verticalCenter
           hasPanel: true
-          onClicked: tailscalePopup.open = !tailscalePopup.open
+          onClicked: root.tailscaleScreen = tailscalePopup.visible ? null : bar.screen
           label: bar.compact ? "TS" : "Tailscale"
           address: status.tailscaleAddress
           compact: bar.compact

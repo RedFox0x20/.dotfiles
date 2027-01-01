@@ -313,6 +313,7 @@ ShellRoot {
         readonly property color failed: "#ff6b6b"
         readonly property string fontFamily: "JetBrainsMono Nerd Font"
       }
+      tailscale: tailscalePanel.tailscale
       controls: QtObject {
         readonly property string selected: Quickshell.env("PREVIEW_SELECTED") ?? ""
         readonly property string section: selected === "password" ? "wifi" : selected === "off" ? "" : selected
@@ -332,12 +333,6 @@ ShellRoot {
           { id: "1", name: "Headphones", connected: true, paired: true, battery: 80 },
           { id: "2", name: "Controller", paired: true },
           { id: "3", name: "Speaker", paired: false }
-        ]
-        readonly property var tailscale: ({ available: true, running: on, needsLogin: false, busy: false })
-        readonly property var tailscaleDevices: [
-          { name: "laptop", address: "100.64.0.2", online: true, offersExit: true, isExit: false },
-          { name: "phone", address: "100.64.0.3", online: true },
-          { name: "server", address: "100.64.0.4", online: false }
         ]
         readonly property var output: ({ available: true, name: "Speakers with a long name, Analogue Stereo Output", volume: 0.65, muted: false })
         readonly property var input: ({ available: true, name: "Microphone", volume: 1, muted: !on })
@@ -371,30 +366,35 @@ ShellRoot {
       failedColor: "#ff6b6b"
     }
 
-    // With made-up hosts. PREVIEW_SELECTED can be off.
+    // With made-up hosts. PREVIEW_SELECTED can be off or exit.
     TailscalePanel {
       id: tailscalePanel
 
       visible: root.view === "tailscale"
       width: implicitWidth
       height: implicitHeight
-      tailscaleState: Quickshell.env("PREVIEW_SELECTED") === "off" ? "Stopped" : "Running"
-      hosts: [
-        { name: "desktop", address: "100.64.0.1", self: true, online: true, lastSeen: "", services: [] },
-        {
-          name: "a-server-with-quite-a-long-name", address: "100.64.0.2", online: true, lastSeen: "",
-          services: ["SSH", "RDP", "VNC", "Files", "Web"].map(label => ({ id: label.toLowerCase(), label: label, target: "" }))
-        },
-        { name: "laptop", address: "100.64.0.3", online: true, lastSeen: "", services: [{ id: "ssh", label: "SSH", target: "" }] },
-        { name: "new", address: "100.64.0.4", online: true, lastSeen: "", services: null },
-        { name: "phone", address: "100.64.0.5", online: true, lastSeen: "", services: [] },
-        { name: "old-laptop", address: "100.64.0.6", online: false, lastSeen: "2026-12-30T22:58:00Z", services: [] },
-        { name: "tablet", address: "100.64.0.7", online: false, lastSeen: "", services: [] }
-      ]
-      background: "#1e212a"
-      foreground: "#e6e8ee"
-      mutedColor: "#8b91a3"
-      accent: "#ff8cc6"
+      theme: controlPanel.theme
+      tailscale: QtObject {
+        readonly property string selected: Quickshell.env("PREVIEW_SELECTED") ?? ""
+        readonly property bool on: selected !== "off"
+        readonly property bool busy: false
+        readonly property bool canSwitch: true
+        readonly property string summary: !on ? "Off" : selected === "exit" ? "Internet through laptop" : "4 devices online"
+        readonly property var hosts: [
+          { name: "desktop", address: "100.64.0.1", self: true, online: true, offersExit: true },
+          { name: "a-server-with-quite-a-long-name", address: "100.64.0.2", online: true, offersExit: true },
+          { name: "laptop", address: "100.64.0.3", online: true, offersExit: true, isExit: selected === "exit" },
+          { name: "new", address: "100.64.0.4", online: true },
+          { name: "phone", address: "100.64.0.5", online: true },
+          { name: "old-laptop", address: "100.64.0.6", online: false, offersExit: true, lastSeen: "2026-12-30T22:58:00Z" },
+          { name: "tablet", address: "100.64.0.7", online: false, lastSeen: "" }
+        ]
+        readonly property var services: ({
+          "100.64.0.2": ["SSH", "RDP", "VNC", "Files", "Web"].map(label => ({ label: label })),
+          "100.64.0.3": [{ label: "SSH" }],
+          "100.64.0.5": []
+        })
+      }
     }
 
     Timer {
