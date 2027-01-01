@@ -1,5 +1,5 @@
-// How busy the processor, graphics card, memory and drives are, and how warm the
-// first two are. Measured by system-usage.py.
+// How busy the processor, graphics card, memory of both and drives are, and how warm
+// the first two are. Measured by system-usage.py.
 import Quickshell
 import Quickshell.Io
 import QtQuick
@@ -20,7 +20,8 @@ Scope {
   readonly property var system: [
     { label: "CPU", usage: usage.cpu?.usage, temperature: usage.cpu?.temperature, hot: cpuHot },
     { label: "GPU", usage: usage.gpu?.usage, temperature: usage.gpu?.temperature, hot: 85 },
-    { label: "RAM", usage: usage.memory?.usage, full: 90 }
+    { label: "RAM", usage: usage.memory?.usage, full: 90 },
+    { label: "VRAM", usage: usage.gpu?.memory, full: 90 }
   ].filter(item => typeof item.usage === "number")
 
   // For ControlPanel.qml

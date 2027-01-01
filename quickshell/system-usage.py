@@ -1,7 +1,7 @@
 """Print how busy this computer is every few seconds, as one line of JSON:
 
   {"cpu": {"usage": 12, "temperature": 60, "cores": [{"usage": 15, "threads": [30, 0]}]},
-   "gpu": {"usage": 5, "temperature": 50}, "memory": {"usage": 48},
+   "gpu": {"usage": 5, "temperature": 50, "memory": 20}, "memory": {"usage": 48},
    "drives": [{"name": "/", "path": "/", "usage": 70, "size": 2000000000, "free": 600000000}]}
 
 Usage is in percent, temperatures in degrees Celsius, sizes in bytes. Values that can't be read are
@@ -80,15 +80,17 @@ def cpu(before, after, cores):
 
 
 def gpu():
-    query = ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"]
+    fields = "utilization.gpu,temperature.gpu,memory.used,memory.total"
+    query = ["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"]
     try:
         text = subprocess.run(query, capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.TimeoutExpired):
         text = ""
-    values = re.match(r"(\d+), (\d+)", text)
+    values = re.match(r"(\d+), (\d+)(?:\.\d+)?, (\d+), (\d+)", text)  # the temperature can have decimals
     return {
         "usage": int(values[1]) if values else None,
         "temperature": int(values[2]) if values else None,
+        "memory": round(100 * int(values[3]) / int(values[4])) if values else None,
     }
 
 
