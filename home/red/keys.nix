@@ -39,6 +39,7 @@ let
       gnused
       jq
       libnotify
+      openssh
       util-linux # logger
     ];
     runtimeEnv.PINENTRY = lib.getExe pinentry;
@@ -71,11 +72,18 @@ in
     settings."*".AddKeysToAgent = "yes";
   };
   # On the desktop ssh asks in a window, even if there is a terminal: that of Key
-  # Manager for the passphrase of a key, otherwise the same dialog as GPG.
+  # Manager for the passphrase of a key. Key Manager has no window for the rest yet,
+  # such as an unknown server, so that uses the same dialog as the agent of GnuPG.
   home.sessionVariables = {
     SSH_ASKPASS = lib.getExe ssh-askpass;
     SSH_ASKPASS_REQUIRE = "prefer";
   };
+  # On the desktop Key Manager also asks in its window when git signs a commit, even
+  # if there is a terminal. Only UWSM reads this file. In sessionVariables it would
+  # apply without a desktop too, where signing would then fail instead of asking.
+  xdg.configFile."uwsm/env-hyprland".text = ''
+    export KEYMANAGER_PROMPT=window
+  '';
 
   # Key Manager, whose agent is that of both SSH and GPG. systemd starts it when
   # a program needs it. It asks in its own window. When logged in over SSH, run
@@ -93,6 +101,10 @@ in
     };
     defaultSettings.agent = {
       gnupg = true;
+      # Knows the SSH keys from the start, and asks for the passphrase at the first
+      # use. Otherwise ssh asks by itself after each restart of the agent. Servers
+      # accept only a few keys, so name the right one with IdentityFile.
+      offer_keys = true;
       forget_after_minutes = unlockedSeconds / 60;
     };
   };

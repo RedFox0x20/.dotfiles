@@ -62,6 +62,9 @@ disks, monitors, network and keys before using it elsewhere.
 
 - [Key Manager](https://github.com/RedFox0x20/KeyManager) is the agent for both SSH and GPG.
   Unlocked keys are forgotten after 4 hours, and when the screen locks.
+- On the desktop, Key Manager asks for the passwords of keys in its own window. Without a desktop, or
+  if the window fails, they are asked for in the terminal. Another dialog appears only for what Key
+  Manager cannot ask yet: unknown servers, passwords of servers, and keys that only GnuPG has.
 - SSH keys, and the hosts that use them, are managed in Key Manager. It keeps the hosts in
   `~/.ssh/keymanager.conf`.
 - GPG keys are managed in Key Manager, which also sets up git to sign commits with one. Until then,
