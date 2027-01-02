@@ -33,13 +33,15 @@ disks, monitors, network and keys before using it elsewhere.
 - Moving the pointer into the top right corner opens a control panel: WiFi, Bluetooth, Tailscale,
   sound, the brightness of each monitor, and free disk space.
 - Screenshots are saved in `~/Pictures/Screenshots` and copied. Recordings are saved in
-  `~/Videos/Recordings`; the bar shows their length, and stops them with a click.
+  `~/Videos/Recordings`, with the sound of the computer or the microphone if you choose so; the bar
+  shows their length, and stops them with a click.
 - Both can wait 3, 5 or 10 seconds: click the delay in the toolbar, or press D. A countdown
   shows on the screen and in the bar; click the one in the bar or press Print to cancel.
 - The screen flashes where a screenshot was taken.
 - Each monitor has its own workspaces 1 to 10.
 - Other programs get quieter while somebody talks in Discord. Easy Effects does that, and has an equalizer.
-  Its settings are saved in `hosts/nixos/easyeffects`, to commit.
+  Most of its settings are saved in `hosts/nixos/easyeffects`, to commit;
+  [one file is not](docs/flake.md#settings-of-easy-effects).
 - Brave, Discord and Steam open at login, each in its own place.
 
 ### Games
@@ -68,7 +70,7 @@ disks, monitors, network and keys before using it elsewhere.
 
 ### Remote access
 
-- SSH from the home network and Tailscale, with keys only
+- SSH from the home network and Tailscale, with keys only. See [how to connect](#connect-from-another-device).
 - VNC of the running desktop, from Tailscale only. It shows the monitor that the cursor is on; push the
   pointer against an edge to go to the next one. The session locks when the viewer disconnects.
 - After a restart, the desktop starts by itself, locked, so that VNC works with nobody there.
@@ -90,7 +92,9 @@ The rest are in [hypr/hyprland.lua](hypr/hyprland.lua).
 | Super+Q, Super+E, Super+R | Terminal, files, app launcher |
 | Super+C, Super+F, Super+V | Close, fullscreen or float the window |
 | Super+arrows | Move the focus |
+| Super+drag | Move the window; with the right button, resize it |
 | Super+1 to 0 | Go to a workspace of this monitor; with Shift, move the window there |
+| Super+scroll | Go through the workspaces in use on this monitor |
 | Super+S | Scratchpad; with Shift, move the window there |
 | Super+Shift+V | Clipboard history |
 | Print | Take a screenshot or record: an area, a window, or a desktop |
@@ -109,6 +113,10 @@ partitions or formats disks.
 
     nix-shell -p git
     git clone https://github.com/RedFox0x20/.dotfiles.git ~/.dotfiles
+
+Before the first login, create the one settings file of Easy Effects that git ignores, or other programs
+don't get quieter during calls. [Its contents are here](docs/flake.md#settings-of-easy-effects). Then run:
+
     ~/.dotfiles/scripts/install.sh
 
 It checks that the disks match the configuration, and offers to detect the hardware again if they
@@ -123,16 +131,29 @@ For GitHub over SSH, create a key with a password, or import one, and add the ho
 
 Then add the output of `keymanager ssh public id_github` to <https://github.com/settings/keys>.
 
+### Connect from another device
+
+- **SSH:** add the device's public key to `~/.ssh/authorized_keys` on this computer, or to
+  [remote-access.nix](hosts/nixos/remote-access.nix) followed by `nr`. Then connect as `red`. If the home
+  network doesn't use 192.168.1.0/24, or the network cards have other names, change them in that file.
+- **VNC:** connect TigerVNC or RealVNC Viewer to port 5900 of the Tailscale address, and log in as `red`
+  with the login password. The viewer shows a fingerprint the first time. Accept it only if it matches
+  the one from `journalctl --user -u w0vncserver` on this computer. Let the viewer scale the picture, as
+  its size changes with the monitor.
+
 ## Daily use
 
 | Command | |
 |---|---|
 | `nr` | Apply changes to the system and home configuration |
-| `update` | Update everything: build, show what changes, and ask before switching |
+| `nr build` | Only check that everything builds |
+| `update` | Update everything, also Rust: build, show what changes, and ask before switching |
 | `scripts/check.sh` | Check the configuration without building it |
 | `scripts/rollback.sh` | Go back to the previous version |
 | `scripts/clean.sh` | Delete old versions to free disk space |
 | `scripts/preview.sh` | Draw part of the bar or the launcher to an image, without opening a window |
+| `scripts/fix-home-conflicts.sh` | Repair a rebuild that failed because files in the home directory are in the way |
+| `scripts/keyboard-check.sh` | Find out why a Keychron keyboard doesn't work over its cable |
 
 These scripts explain themselves with `--help`. Nothing updates by itself; a notification appears when
 the packages are more than two weeks old.
@@ -144,7 +165,7 @@ Changes in `hypr/` and `quickshell/` apply as soon as a file is saved, without a
 | Path | Contents |
 |---|---|
 | [flake.nix](flake.nix) | Inputs, and the one system, `nixos` |
-| [hosts/nixos/](hosts/nixos) | This computer: disks, graphics, keyboard, security, remote access |
+| [hosts/nixos/](hosts/nixos) | This computer: disks, graphics, keyboard, sound settings, security, remote access |
 | [home/red/](home/red) | This user: programs, keys, apps that start at login |
 | [modules/nixos/](modules/nixos) | System half of each program, to share between computers |
 | [modules/home/](modules/home) | User half of each program |

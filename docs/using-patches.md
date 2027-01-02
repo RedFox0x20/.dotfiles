@@ -174,7 +174,7 @@ How to get a newer version depends on how you added the patches:
 
 | You use | To update |
 |---|---|
-| The `hyprlauncher` package | `nix flake update hyprlauncher-patched` |
+| A package of this flake, as in the example | `nix flake update hyprlauncher-patched` |
 | This repository as a source | `nix flake update redfox-patches` |
 | `fetchurl` | Put the new commit in the address, and replace the hash with the one from `nix store prefetch-file <address>` |
 | A copied file | Download it again |
